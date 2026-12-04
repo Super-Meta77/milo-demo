@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import { useApp } from './state/appStore';
-import { useMediaQuery } from './ui/hooks';
+import { useMediaQuery, usePresenting } from './ui/hooks';
 import { AppShell } from './ui/shell/AppShell';
 import { DeviceFrame } from './ui/shell/DeviceFrame';
 import { PresenterPanel } from './ui/shell/PresenterPanel';
 
 export function App() {
   const desktop = useMediaQuery('(min-width: 900px) and (hover: hover)');
-  const wide = useMediaQuery('(min-width: 1060px)');
+  const wide = usePresenting();
   const lang = useApp((s) => s.settings.lang);
   const ws = useApp((s) => s.workspace);
 

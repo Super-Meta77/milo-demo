@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Globe, Mic, Sparkles } from 'lucide-react';
+import { ArrowRight, Globe, Mic } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { englishName, productName } from '../../domain/labels';
 import { parseVoiceCommand, type VoiceProduct, type VoiceResult } from '../../domain/voice';
 import type { Department, Lang } from '../../domain/types';
 import { useUi } from '../../state/uiStore';
-import { StorageIcon } from '../components/bits';
+import { PreviewBadge, StorageIcon } from '../components/bits';
 import { CloseButton, Segmented, Thumb } from '../components/primitives';
 import { useCategory, useT, useWorkspace, useWsProducts } from '../hooks';
 
@@ -169,10 +169,7 @@ export function Voice() {
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 18px 0 22px' }}>
         <div style={{ flex: 1 }}>
-          <span className="preview-badge">
-            <Sparkles size={11} />
-            {t('voice.badge')}
-          </span>
+          <PreviewBadge label={t('voice.badge')} />
           <h1 className="h1">{t('voice.title')}</h1>
         </div>
         <CloseButton onClick={close} label={t('common.close')} />

@@ -2,7 +2,7 @@ import { ALLERGENS, allergenName, containedAllergens } from './allergens';
 import { clock, dayMonth, upper, weekdayShort } from './format';
 import { computeUseBy } from './shelfLife';
 import { endOfDay, toMinute } from './time';
-import type { AllergenId, KitchenSettings, Lang, LabelRecord, MixPart, Product, Staff, StorageKind } from './types';
+import type { AllergenId, Department, KitchenSettings, Lang, LabelRecord, MixPart, Product, Staff, StorageKind } from './types';
 
 /**
  * Labels always print in English, whatever language the team uses in the app,
@@ -43,6 +43,17 @@ export function labelName(record: Pick<LabelRecord, 'productName' | 'productName
 }
 
 /** The English name that goes on the label. */
+/** The label a workspace printed most recently, counting reprints. Labels that didn't print don't count. */
+export function lastPrinted(labels: LabelRecord[], ws: Department): { label: LabelRecord; at: number } | null {
+  let best: { label: LabelRecord; at: number } | null = null;
+  for (const l of labels) {
+    if ((l.department ?? 'kitchen') !== ws || l.status !== 'printed') continue;
+    const at = Math.max(l.createdAt, ...l.reprints.map((r) => r.at));
+    if (!best || at > best.at) best = { label: l, at };
+  }
+  return best;
+}
+
 export function englishName(p: { name?: string; productName?: string; names?: Partial<Record<Lang, string>>; productNames?: Partial<Record<Lang, string>> }): string {
   return p.names?.en ?? p.productNames?.en ?? p.name ?? p.productName ?? '';
 }

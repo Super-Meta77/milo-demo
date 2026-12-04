@@ -1,11 +1,12 @@
 import { motion } from 'motion/react';
-import { Sparkles, Square, TriangleExclamationPoint, Volume2 } from 'lucide-react';
+import { Square, TriangleExclamationPoint, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { firstName } from '../../data/demo';
 import { productName } from '../../domain/labels';
 import { calendarDayDiff } from '../../domain/time';
 import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
+import { PreviewBadge } from '../components/bits';
 import { CloseButton, Emblem } from '../components/primitives';
 import { greetingKey, useNow, useT, useWsLabels } from '../hooks';
 import { copies, expiringGroups, printedOn } from '../labelGroups';
@@ -85,10 +86,7 @@ export function MorningBrief() {
       <div className="screen" style={{ paddingBottom: 'calc(var(--sab) + 28px)' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 18px 0 22px' }}>
           <div style={{ flex: 1 }}>
-            <span className="preview-badge">
-              <Sparkles size={11} />
-              {t('brief.badge')}
-            </span>
+            <PreviewBadge label={t('brief.badge')} />
             <h1 className="h1">{title}</h1>
           </div>
           <CloseButton onClick={close} label={t('common.close')} />

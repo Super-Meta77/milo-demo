@@ -165,8 +165,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'voice',
     title: { en: 'Voice labels', tr: 'Sesle etiket' },
     body: {
-      en: 'Tap **Voice** in the middle of the tab bar (or the mic next to search), hold, say the product and how many, like “Hummus, two”, then let go. Any language works and the label still prints in English. Milo always shows the label before it prints. Voice is a preview.',
-      tr: 'Alt çubuğun ortasındaki **Ses**’e (ya da aramanın yanındaki mikrofona) dokunun, basılı tutun, ürünü ve adedi söyleyin, örneğin “İki humus”, sonra bırakın. Her dilde konuşabilirsiniz, etiket yine İngilizce basılır. Milo yazdırmadan önce etiketi her zaman gösterir. Ses özelliği bir ön izlemedir.',
+      en: 'Tap **Voice** in the middle of the tab bar, hold, say the product and how many, like “Hummus, two”, then let go. Any language works and the label still prints in English. Milo always shows the label before it prints. Voice is a preview.',
+      tr: 'Alt çubuğun ortasındaki **Ses**’e dokunun, basılı tutun, ürünü ve adedi söyleyin, örneğin “İki humus”, sonra bırakın. Her dilde konuşabilirsiniz, etiket yine İngilizce basılır. Milo yazdırmadan önce etiketi her zaman gösterir. Ses özelliği bir ön izlemedir.',
     },
     strong: ['voice', 'speak', 'say', 'mic', 'microphone', 'nickname', 'ses', 'konus', 'soyle', 'mikrofon', 'takma ad'],
   },

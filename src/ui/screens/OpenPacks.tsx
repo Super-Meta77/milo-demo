@@ -232,13 +232,14 @@ export function FinishButton({ label }: { label: LabelRecord }) {
   const { t, lang } = useT();
   return (
     <motion.button
-      className="check-btn finish"
+      className="check-btn finish labelled"
       onClick={() => finishPack(label, lang)}
-      whileTap={{ scale: 0.88 }}
+      whileTap={{ scale: 0.9 }}
       aria-label={`${t('packs.finish')}: ${labelName(label, lang)}`}
       title={t('packs.finishLong')}
     >
-      <PackageCheck size={20} strokeWidth={2.4} />
+      <PackageCheck size={18} strokeWidth={2.4} />
+      <span>{t('packs.finish')}</span>
     </motion.button>
   );
 }

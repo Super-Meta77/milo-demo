@@ -6,9 +6,11 @@ import { firstName } from '../../data/demo';
 import { workspacesFor } from '../../domain/access';
 import type { Lang, Staff } from '../../domain/types';
 import { useApp } from '../../state/appStore';
+import { usePrinter } from '../../state/printerStore';
 import { useUi } from '../../state/uiStore';
 import { Avatar, Segmented } from '../components/primitives';
 import { useT } from '../hooks';
+import { PRINTER_TRICKS } from '../screens/PrinterScreen';
 
 /** Smallest shrink before the panel scrolls instead: 15px text stays 12px. */
 const MIN_ZOOM = 0.8;
@@ -20,6 +22,9 @@ export function PresenterPanel() {
   const demo = useApp((s) => s.demo && s.onboarded);
   const staff = useApp((s) => s.staff);
   const meId = useApp((s) => s.activeStaffId);
+  // The demo printer can be made to misbehave from here, outside the phone, so staff never see it.
+  const tricks = usePrinter((s) => s.driverKind === 'demo');
+  const fault = usePrinter((s) => (s.conn !== 'connected' ? 'drop' : s.condition));
 
   const qr = useMemo(() => {
     const q = qrcode(0, 'M');
@@ -45,7 +50,7 @@ export function PresenterPanel() {
     window.addEventListener('resize', fit);
     void document.fonts?.ready.then(fit);
     return () => window.removeEventListener('resize', fit);
-  }, [lang, demo, staff.length]);
+  }, [lang, demo, staff.length, tricks]);
 
   const stages = [
     { cls: 'now', name: t('panel.stage1'), note: t('panel.stage1Note') },
@@ -103,6 +108,24 @@ export function PresenterPanel() {
                     {workspacesFor(s.role).map((w) => (w === 'bar' ? <Martini key={w} size={13} /> : <ChefHat key={w} size={13} />))}
                   </span>
                   <span className="pl-pin">{s.pin}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {tricks && (
+          <>
+            <div className="panel-h">{t('panel.printer')}</div>
+            <div className="panel-tricks">
+              {PRINTER_TRICKS.map((x) => (
+                <button
+                  key={x.what}
+                  className={`panel-trick${x.what === 'fix' ? ' fix' : ''}${x.what === fault ? ' on' : ''}`}
+                  onClick={() => usePrinter.getState().simulate(x.what)}
+                  title={t(x.key)}
+                >
+                  {t(x.short)}
                 </button>
               ))}
             </div>

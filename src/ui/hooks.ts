@@ -81,6 +81,14 @@ export function useMediaQuery(query: string): boolean {
   return match;
 }
 
+/**
+ * A laptop or projector wide enough for the presenter panel beside the phone.
+ * Demo-only extras (stage badges, printer tricks) appear there, never on a real phone.
+ */
+export function usePresenting(): boolean {
+  return useMediaQuery('(min-width: 1060px) and (hover: hover)');
+}
+
 export function useFontsReady(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {

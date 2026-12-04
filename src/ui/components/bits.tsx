@@ -1,11 +1,11 @@
 import { motion } from 'motion/react';
-import { ArrowLeftRight, Camera, ChefHat, Droplets, Martini, PackageOpen, Refrigerator, Snowflake, Trash } from 'lucide-react';
+import { ArrowLeftRight, Camera, ChefHat, Droplets, Martini, PackageOpen, Refrigerator, Snowflake, Sparkles, Trash } from 'lucide-react';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { productName } from '../../domain/labels';
 import { shelfLifeShort } from '../../domain/shelfLife';
 import type { Department, Lang, Product, StorageKind } from '../../domain/types';
 import { usePrinter } from '../../state/printerStore';
-import { useCategory, useT } from '../hooks';
+import { useCategory, usePresenting, useT } from '../hooks';
 import { photoThumb } from '../photos';
 import { Thumb } from './primitives';
 
@@ -14,6 +14,18 @@ export function StorageIcon({ kind, size = 16 }: { kind: StorageKind; size?: num
   if (kind === 'defrosted') return <Droplets size={size} color="var(--amber)" />;
   if (kind === 'opened') return <PackageOpen size={size} color="var(--orange)" />;
   return <Refrigerator size={size} color="var(--blue)" />;
+}
+
+/** "Stage 2 preview" and the like: only beside the presenter panel, whose roadmap explains them. */
+export function PreviewBadge({ label }: { label: string }) {
+  const presenting = usePresenting();
+  if (!presenting) return null;
+  return (
+    <span className="preview-badge">
+      <Sparkles size={11} />
+      {label}
+    </span>
+  );
 }
 
 export function ProductTile({
@@ -41,12 +53,12 @@ export function ProductTile({
       <span className="tile-name">{productName(product, lang)}</span>
       {shelf && (
         <span className="tile-meta">
-          <StorageIcon kind={product.defaultStorage} size={12} />
+          <StorageIcon kind={product.defaultStorage} size={14} />
           {shelfLifeShort(shelf, lang)}
           {product.shelfLife.frozen && product.defaultStorage !== 'frozen' && (
             <>
               <span style={{ opacity: 0.5 }}>·</span>
-              <Snowflake size={11} color="var(--cyan)" />
+              <Snowflake size={13} color="var(--cyan)" />
             </>
           )}
         </span>

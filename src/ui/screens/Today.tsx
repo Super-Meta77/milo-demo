@@ -9,7 +9,6 @@ import {
   Layers,
   PackageCheck,
   Printer,
-  Sparkles,
   Tag,
   Thermometer,
   TriangleExclamationPoint,
@@ -27,7 +26,7 @@ import { activeStaff, useApp } from '../../state/appStore';
 import { usePrinter } from '../../state/printerStore';
 import { useUi, type TodayFilter } from '../../state/uiStore';
 import { AllergenFitNotice } from '../components/AllergenFitNotice';
-import { StorageIcon } from '../components/bits';
+import { PreviewBadge, StorageIcon } from '../components/bits';
 import { LabelPreview } from '../components/LabelPreview';
 import { CloseButton, Emblem, Sheet, Stepper, Thumb } from '../components/primitives';
 import { greetingKey, useByText, useCategory, useFontsReady, useNow, useProductPhoto, useSticky, useT, useWsLabels, whenText } from '../hooks';
@@ -172,10 +171,7 @@ export function Today() {
       <button className="brief-card" onClick={() => useUi.getState().set({ briefOpen: true })}>
         <Emblem />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <span className="preview-badge">
-            <Sparkles size={11} />
-            {t('brief.badge')}
-          </span>
+          <PreviewBadge label={t('brief.badge')} />
           <div className="t">{t('brief.title', { greeting: t(greetingKey(now, tz)), name: me ? firstName(me.name) : '' })}</div>
           <div className="b">{groups.today.length ? t('brief.cardBody', { n: copies(groups.today) }) : t('brief.cardBodyNone')}</div>
         </div>

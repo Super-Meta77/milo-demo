@@ -450,6 +450,8 @@ function StaffEditorBody({ staffId, onClose }: { staffId: string | null; onClose
   const [color, setColor] = useState(existing?.color ?? STAFF_COLORS[count % STAFF_COLORS.length]);
   const [role, setRole] = useState<Role>(existing?.role ?? ws);
   const [pin, setPin] = useState(existing?.pin ?? '');
+  // A saved PIN stays hidden: a manager can set a new one, not read the old one.
+  const [newPin, setNewPin] = useState(!existing);
   const [photo, setPhoto] = useState(existing?.photo);
   const [tried, setTried] = useState(false);
   const ini = auto ? initialsFor(name) : initials;
@@ -517,17 +519,34 @@ function StaffEditorBody({ staffId, onClose }: { staffId: string | null; onClose
             <label htmlFor="s-pin" className="lbl-inline">
               {t('staffEditor.pin')}
             </label>
-            <input
-              id="s-pin"
-              className="input"
-              value={pin}
-              inputMode="numeric"
-              pattern="[0-9]*"
-              maxLength={4}
-              autoComplete="off"
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              style={{ fontWeight: 800, letterSpacing: '0.3em', borderColor: tried && !pinOk ? 'var(--red)' : undefined }}
-            />
+            {newPin ? (
+              <input
+                id="s-pin"
+                className="input"
+                value={pin}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={4}
+                autoComplete="off"
+                autoFocus={!!existing}
+                placeholder={existing ? t('staffEditor.newPin') : undefined}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                style={{ fontWeight: 800, letterSpacing: '0.3em', borderColor: tried && !pinOk ? 'var(--red)' : undefined }}
+              />
+            ) : (
+              <div className="input pin-mask">
+                <span aria-label={t('staffEditor.pinHidden')}>••••</span>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setPin('');
+                    setNewPin(true);
+                  }}
+                >
+                  {t('staffEditor.changePin')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
         {tried && !pinOk && <div className="form-error" style={{ textAlign: 'left', marginTop: 6 }}>{t('staffEditor.pinError')}</div>}

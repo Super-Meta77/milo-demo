@@ -4,7 +4,7 @@ import type { Department } from '../../domain/types';
 import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
 import { openSupport } from '../../support/chat';
-import { Avatar, Sheet } from '../components/primitives';
+import { Avatar, CloseButton, Sheet } from '../components/primitives';
 import { useT, useWorkspace } from '../hooks';
 
 /** Switch a manager between Kitchen and Bar, without logging out. */
@@ -33,12 +33,15 @@ export function AccountSheet() {
         <div className="sheet-body" style={{ paddingTop: 10 }}>
           <div className="account-head">
             <Avatar initials={me.initials} color={me.color} photo={me.photo} size="xl" />
-            <div style={{ minWidth: 0 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="h2">{me.name}</div>
               <div className="faint" style={{ fontWeight: 650, fontSize: 14, marginTop: 2 }}>
                 {t(`role.${me.role}`)} · {me.initials}
               </div>
             </div>
+            <span style={{ alignSelf: 'flex-start' }}>
+              <CloseButton onClick={close} label={t('common.close')} />
+            </span>
           </div>
 
           <div className="field">

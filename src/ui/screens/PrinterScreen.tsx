@@ -1,18 +1,44 @@
 import { Bluetooth, Check, MonitorSmartphone, Printer, RotateCcw, Trash, Unplug } from 'lucide-react';
-import { useState, type CSSProperties } from 'react';
-import { labelName } from '../../domain/labels';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { isManager } from '../../domain/access';
+import { clock, dayMonth } from '../../domain/format';
+import { labelName, lastPrinted } from '../../domain/labels';
+import { calendarDayDiff } from '../../domain/time';
 import { webBluetoothAvailable } from '../../printing/drivers/zebraBle';
-import { useApp } from '../../state/appStore';
+import { activeStaff, useApp } from '../../state/appStore';
 import { usePrinter, type PrintJob } from '../../state/printerStore';
+import { useUi } from '../../state/uiStore';
 import { PrinterPill } from '../components/bits';
 import { PrinterArt } from '../components/PrinterArt';
-import { useCategory, useT } from '../hooks';
+import { useCategory, useNow, usePresenting, useT, useWorkspace } from '../hooks';
 import { rememberPrinter } from '../printerPref';
 
+/** Ways to make the demo printer misbehave, to show how Milo copes mid-service. */
+export const PRINTER_TRICKS = [
+  { what: 'paperOut', key: 'printer.simPaper', short: 'panel.trick.paperOut' },
+  { what: 'headOpen', key: 'printer.simLid', short: 'panel.trick.headOpen' },
+  { what: 'drop', key: 'printer.simDrop', short: 'panel.trick.drop' },
+  { what: 'fix', key: 'printer.simFix', short: 'printer.simFix' },
+] as const;
+
 export function PrinterScreen() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const p = usePrinter();
   const labelSize = useApp((s) => s.settings.labelSize);
+  const tz = useApp((s) => s.settings.timeZone);
+  const labels = useApp((s) => s.labels);
+  const me = useApp(activeStaff);
+  const manager = useUi((s) => isManager(me) || s.managerUnlocked);
+  const ws = useWorkspace();
+  const now = useNow(60_000);
+  // Demo-only extras live beside the presenter panel; on a phone only a manager sees the printer tricks.
+  const presenting = usePresenting();
+  const last = useMemo(() => lastPrinted(labels, ws), [labels, ws]);
+  const lastWhen = (at: number) => {
+    const days = calendarDayDiff(at, now, tz);
+    return days === 0 ? clock(at, tz) : days === 1 ? t('rel.yesterday') : dayMonth(at, lang, tz);
+  };
+  const printSecs = p.driverKind === 'zebra' && p.lastPrintMs != null ? ` · ${(p.lastPrintMs / 1000).toFixed(1)} s` : '';
   const [testJob, setTestJob] = useState<string | null>(null);
   const testState = p.jobs.find((j) => j.id === testJob)?.state;
 
@@ -30,9 +56,11 @@ export function PrinterScreen() {
     <div className="screen">
       <div className="page-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 className="h1">{t('printer.title')}</h1>
-        <span className="tag warn" title={t('kitchen.aboutBody')}>
-          {t('app.prototype')}
-        </span>
+        {presenting && (
+          <span className="tag warn" title={t('kitchen.aboutBody')}>
+            {t('app.prototype')}
+          </span>
+        )}
       </div>
 
       <div className="printer-hero">
@@ -78,9 +106,11 @@ export function PrinterScreen() {
         <div className="kv">
           <div className="stat">
             <div className="n" style={{ fontSize: 17 }}>
-              {p.driverKind === 'zebra' && p.lastPrintMs != null ? `${(p.lastPrintMs / 1000).toFixed(1)} s` : '—'}
+              {last ? lastWhen(last.at) : '—'}
             </div>
-            <div className="l">{t('printer.lastPrint')}</div>
+            <div className="l clamp">
+              {last ? `${t('printer.lastPrint')}: ${labelName(last.label, lang)}${printSecs}` : t('printer.lastPrint')}
+            </div>
           </div>
           <div className="stat">
             <div className="n" style={{ fontSize: 17 }}>
@@ -95,33 +125,6 @@ export function PrinterScreen() {
             <div className="l">{t('printer.labelSize')} · mm</div>
           </div>
         </div>
-      )}
-
-      {p.driverKind === 'demo' && (
-        <>
-          <div className="section-h">
-            <span className="t">{t('printer.demoControls')}</span>
-          </div>
-          <div className="card">
-            <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>
-              {t('printer.demoHint')}
-            </div>
-            <div className="sim-grid">
-              <button className="btn btn-secondary" onClick={() => p.simulate('paperOut')}>
-                {t('printer.simPaper')}
-              </button>
-              <button className="btn btn-secondary" onClick={() => p.simulate('headOpen')}>
-                {t('printer.simLid')}
-              </button>
-              <button className="btn btn-secondary" onClick={() => p.simulate('drop')}>
-                {t('printer.simDrop')}
-              </button>
-              <button className="btn btn-orange" onClick={() => p.simulate('fix')}>
-                {t('printer.simFix')}
-              </button>
-            </div>
-          </div>
-        </>
       )}
 
       <div className="section-h">
@@ -147,6 +150,26 @@ export function PrinterScreen() {
           </div>
           <div style={{ display: 'grid', gap: 10, padding: '0 18px' }}>
             <ConnectOptions />
+          </div>
+        </>
+      )}
+
+      {p.driverKind === 'demo' && manager && !presenting && (
+        <>
+          <div className="section-h">
+            <span className="t">{t('printer.demoControls')}</span>
+          </div>
+          <div className="card">
+            <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>
+              {t('printer.demoHint')}
+            </div>
+            <div className="sim-grid">
+              {PRINTER_TRICKS.map((x) => (
+                <button key={x.what} className={`btn ${x.what === 'fix' ? 'btn-orange' : 'btn-secondary'}`} onClick={() => p.simulate(x.what)}>
+                  {t(x.key)}
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}

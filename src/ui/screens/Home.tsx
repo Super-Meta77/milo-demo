@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { ChevronLeft, Globe, LayoutGrid, Lock, Mic, Pencil, Plus, Search, X } from 'lucide-react';
+import { ChevronLeft, LayoutGrid, Lock, Pencil, Plus, Search, X } from 'lucide-react';
 import { useMemo, type CSSProperties } from 'react';
 import { isDryStore } from '../../data/categories';
 import { firstName } from '../../data/demo';
@@ -18,11 +18,6 @@ import { requireManager } from './Categories';
 import { OpenPacksCard } from './OpenPacks';
 import { HelpButton } from './Support';
 import { switchWorkspace } from './StaffPicker';
-
-const EXAMPLE: Record<Department, Record<Lang, string>> = {
-  kitchen: { en: 'Hummus, two', tr: 'İki humus' },
-  bar: { en: 'Oat milk, opened', tr: 'Yulaf sütü açıldı' },
-};
 
 export function Home() {
   const { t, lang } = useT();
@@ -121,9 +116,6 @@ export function Home() {
             </button>
           )}
         </label>
-        <button className="search-mic" onClick={() => setUi({ voiceOpen: true })} aria-label={t('home.voiceSearch')}>
-          <Mic size={21} strokeWidth={2.4} />
-        </button>
       </div>
 
       {search ? (
@@ -136,6 +128,15 @@ export function Home() {
         </>
       ) : category === null ? (
         <>
+          {/* What this team prints most comes first: one tap from opening the app. */}
+          {mostUsed.length > 0 && (
+            <Rail title={t('home.mostUsed')} backLabel={t('common.back')} nextLabel={t('common.more')}>
+              {mostUsed.map((p) => (
+                <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
+              ))}
+            </Rail>
+          )}
+
           <div className="section-h">
             <span className="t">{t('home.categories')}</span>
           </div>
@@ -174,35 +175,13 @@ export function Home() {
               <span className="cat-c">{products.length}</span>
             </motion.button>
           </div>
-          <button className="add-cat" onClick={() => requireManager(() => setUi({ categoryEditor: { categoryId: null } }))}>
-            <Plus size={17} strokeWidth={2.6} />
-            {t('home.addCategory')}
-            {!manager && <Lock size={13} className="add-cat-lock" aria-label={t('gate.managerOnly')} />}
-          </button>
-
-          {mostUsed.length > 0 && (
-            <>
-              <Rail title={t('home.mostUsed')} backLabel={t('common.back')} nextLabel={t('common.more')}>
-                {mostUsed.map((p) => (
-                  <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
-                ))}
-              </Rail>
-            </>
+          {/* Staff can't add categories, so they don't see the button. Managers also have it in Manage. */}
+          {manager && (
+            <button className="add-cat" onClick={() => setUi({ categoryEditor: { categoryId: null } })}>
+              <Plus size={17} strokeWidth={2.6} />
+              {t('home.addCategory')}
+            </button>
           )}
-
-          <button className="ask-milo" onClick={() => setUi({ voiceOpen: true })}>
-            <span className="ask-mic">
-              <Mic size={30} strokeWidth={2.4} />
-            </span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span className="ask-t">{t('home.askMilo')}</span>
-              <span className="ask-s">{t('home.askMiloHint', { example: EXAMPLE[ws][lang] })}</span>
-              <span className="ask-lang">
-                <Globe size={13} />
-                {t('home.anyLanguage')}
-              </span>
-            </span>
-          </button>
         </>
       ) : (
         <>

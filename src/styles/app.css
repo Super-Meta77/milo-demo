@@ -899,7 +899,7 @@ img {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 650;
   color: var(--text-3);
 }
@@ -1806,6 +1806,14 @@ button.row:active {
   color: var(--text-3);
 }
 
+.stat .l.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .stat.amber .n {
   color: var(--amber);
 }
@@ -2000,6 +2008,22 @@ button.row:active {
 .sim-grid .btn {
   height: 46px;
   font-size: 14px;
+}
+
+/* A saved PIN: hidden, with a way to set a new one. */
+.pin-mask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 6px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: var(--text-2);
+}
+
+.pin-mask .btn {
+  letter-spacing: 0;
 }
 
 .kv {
@@ -2406,7 +2430,7 @@ button.row:active {
   align-items: center;
   gap: 4px;
   padding: 4px 0 2px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-3);
   transition: color 0.2s;
@@ -2455,7 +2479,7 @@ button.row:active {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-3);
 }
@@ -3091,22 +3115,6 @@ button.ws-badge:active {
   margin: 0;
 }
 
-.search-mic {
-  width: 50px;
-  height: 50px;
-  flex: none;
-  border-radius: 16px;
-  display: grid;
-  place-items: center;
-  color: var(--green-ink);
-  background: linear-gradient(180deg, var(--primary-a), var(--primary-b));
-  box-shadow: 0 10px 22px -10px var(--green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-
-.search-mic:active {
-  transform: scale(0.95);
-}
-
 /* ---------- Category tiles ---------- */
 
 .cat-grid {
@@ -3223,56 +3231,6 @@ button.ws-badge:active {
   color: var(--text-3);
 }
 
-/* ---------- Ask Milo ---------- */
-
-.ask-milo {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: calc(100% - 36px);
-  margin: 22px 18px 0;
-  padding: 16px;
-  border-radius: 24px;
-  text-align: left;
-  background:
-    radial-gradient(180px 130px at 0% 50%, color-mix(in srgb, var(--green) 20%, transparent), transparent 72%),
-    var(--surface);
-  border: 1px solid color-mix(in srgb, var(--green) 28%, transparent);
-}
-
-.ask-milo:active {
-  transform: scale(0.98);
-}
-
-.ask-mic {
-  width: 64px;
-  height: 64px;
-  flex: none;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--green-ink);
-  background: linear-gradient(180deg, var(--primary-a), var(--primary-b));
-  box-shadow: 0 14px 30px -10px var(--green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-
-.ask-t {
-  display: block;
-  font-size: 16.5px;
-  line-height: 1.2;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.ask-s {
-  display: block;
-  margin-top: 3px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.ask-lang,
 .any-lang {
   display: inline-flex;
   align-items: center;
@@ -4052,6 +4010,39 @@ button.ws-badge:active {
   border-color: var(--green);
 }
 
+.panel-tricks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.panel-trick {
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.panel-trick:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.panel-trick.on {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.panel-trick.fix {
+  color: #2a1404;
+  background: var(--amber);
+  border-color: transparent;
+}
+
 .pl-n {
   flex: 1;
   min-width: 0;
@@ -4163,10 +4154,6 @@ button.ws-badge:active {
 
 .add-cat:active {
   background: var(--surface-2);
-}
-
-.add-cat-lock {
-  opacity: 0.55;
 }
 
 /* "All products" when it has just one cell left in the row. */
@@ -4989,6 +4976,23 @@ button.ws-badge:active {
   color: var(--text-2);
   background: var(--surface-2);
   border-color: var(--line-2);
+}
+
+/* Finished says what it does: an icon alone wasn't obvious. */
+.check-btn.finish.labelled {
+  width: auto;
+  min-width: 56px;
+  height: 50px;
+  padding: 0 6px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1;
 }
 
 @media (hover: hover) {
