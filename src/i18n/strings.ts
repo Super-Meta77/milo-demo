@@ -109,9 +109,6 @@ const en = {
   'welcome.body': 'Tap a product, print a correct prep label. Dates, allergens and initials done for you, in seconds.',
   'welcome.demo': 'Open the demo kitchen',
   'welcome.setup': 'Set up my kitchen',
-  'welcome.point1': 'Two taps to a label',
-  'welcome.point2': 'Dates worked out for you',
-  'welcome.point3': 'Any phone, no training',
 
   'setup.step': 'Step {n} of 3',
   'setup.kitchenTitle': 'Your kitchen',
@@ -690,9 +687,6 @@ const tr: Partial<Record<StringKey, string>> = {
   'welcome.body': 'Ürüne dokun, doğru hazırlık etiketini yazdır. Tarihler, alerjenler ve baş harfler saniyeler içinde hazır.',
   'welcome.demo': 'Demo mutfağı aç',
   'welcome.setup': 'Mutfağımı kur',
-  'welcome.point1': 'İki dokunuşta etiket',
-  'welcome.point2': 'Tarihler otomatik',
-  'welcome.point3': 'Her telefonda, eğitimsiz',
 
   'setup.step': 'Adım {n} / 3',
   'setup.kitchenTitle': 'Mutfağınız',

@@ -15,6 +15,19 @@ import { rememberPrinter } from '../printerPref';
 
 type Step = 'welcome' | 'kitchen' | 'packs' | 'printer';
 
+/** The hero is drawn at this height; on shorter screens it shrinks and its art scales with it. */
+const HERO_H = 330;
+
+/** Ref for the hero: scales its art to the height it got, so the buttons below always fit. */
+function fitHero(el: HTMLDivElement | null) {
+  if (!el) return;
+  const fit = () => el.style.setProperty('--hs', String(Math.min(1, el.clientHeight / HERO_H)));
+  fit();
+  const ro = new ResizeObserver(fit);
+  ro.observe(el);
+  return () => ro.disconnect();
+}
+
 function sample(id: string, en: string, tr: string, emoji: string, hoursAgo: number, staff: string, contains: LabelRecord['allergens']): LabelRecord {
   const preppedAt = toMinute(Date.now() - hoursAgo * 3_600_000);
   return {
@@ -85,7 +98,7 @@ export function Onboarding() {
     <div className="onb">
       <AnimatePresence mode="wait">
         {step === 'welcome' ? (
-          <motion.div key="welcome" {...fade} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+          <motion.div key="welcome" {...fade} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Segmented<Lang>
                 value={lang}
@@ -97,27 +110,29 @@ export function Onboarding() {
                 ]}
               />
             </div>
-            <div className="hero">
-              <div className="glow" />
-              <motion.div
-                className="float-label a"
+            <div className="hero" ref={fitHero}>
+              <div className="hero-in">
+                <div className="glow" />
+                <motion.div
+                  className="float-label a"
                 initial={{ opacity: 0, y: 30, rotate: -2 }}
                 animate={{ opacity: 1, y: 0, rotate: -9 }}
                 transition={{ delay: 0.15, type: 'spring', damping: 16 }}
               >
-                <LabelPreview record={samples[0]} width={170} sizeId="40x30" />
-              </motion.div>
-              <motion.div
-                className="float-label b"
-                initial={{ opacity: 0, y: 30, rotate: 2 }}
-                animate={{ opacity: 1, y: 0, rotate: 7 }}
-                transition={{ delay: 0.28, type: 'spring', damping: 16 }}
-              >
-                <LabelPreview record={samples[1]} width={170} sizeId="40x30" />
-              </motion.div>
-              <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', damping: 14 }}>
-                <Emblem className="emblem-big" />
-              </motion.div>
+                  <LabelPreview record={samples[0]} width={170} sizeId="40x30" />
+                </motion.div>
+                <motion.div
+                  className="float-label b"
+                  initial={{ opacity: 0, y: 30, rotate: 2 }}
+                  animate={{ opacity: 1, y: 0, rotate: 7 }}
+                  transition={{ delay: 0.28, type: 'spring', damping: 16 }}
+                >
+                  <LabelPreview record={samples[1]} width={170} sizeId="40x30" />
+                </motion.div>
+                <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', damping: 14 }}>
+                  <Emblem className="emblem-big" />
+                </motion.div>
+              </div>
             </div>
             <h1 className="onb-title">
               {lang === 'tr' ? (
@@ -135,15 +150,7 @@ export function Onboarding() {
               )}
             </h1>
             <p className="onb-body">{t('welcome.body')}</p>
-            <div className="onb-points">
-              {(['welcome.point1', 'welcome.point2', 'welcome.point3'] as const).map((k) => (
-                <span key={k}>
-                  <Check size={14} strokeWidth={3} />
-                  {t(k)}
-                </span>
-              ))}
-            </div>
-            <div className="onb-actions" style={{ marginTop: 'auto', paddingTop: 20 }}>
+            <div className="onb-actions" style={{ marginTop: 26 }}>
               <button className="btn btn-primary btn-lg btn-block" onClick={openDemo}>
                 {t('welcome.demo')}
               </button>
