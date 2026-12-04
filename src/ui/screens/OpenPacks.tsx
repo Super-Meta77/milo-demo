@@ -123,7 +123,7 @@ function OpenPacksBody({ start, onClose }: { start?: string; onClose: () => void
 
   const labelNew = () => {
     const dry = cats.find((c) => isDryStore(c.id));
-    useUi.getState().set({ openPacks: null, tab: 'labels', search: '', category: cat ?? dry?.id ?? 'all' });
+    useUi.getState().set({ openPacks: null, tab: 'home', search: '', category: cat ?? dry?.id ?? 'all' });
   };
 
   return (

@@ -41,4 +41,5 @@ export function App() {
   );
 }
 
-const THEME_COLOR = { kitchen: '#F4F6F1', bar: '#14110E' } as const;
+// One bright look for both: the status bar matches the top bar.
+const THEME_COLOR = { kitchen: '#F3F6F0', bar: '#F3F6F0' } as const;

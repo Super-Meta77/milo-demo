@@ -1,56 +1,36 @@
 import { motion } from 'motion/react';
-import { ChevronLeft, LayoutGrid, Lock, Pencil, Plus, Search, X } from 'lucide-react';
+import { ChevronLeft, Pencil, Plus, Search, X } from 'lucide-react';
 import { useMemo, type CSSProperties } from 'react';
 import { isDryStore } from '../../data/categories';
-import { firstName } from '../../data/demo';
 import { isManager } from '../../domain/access';
-import { dayMonthLong, weekdayLong } from '../../domain/format';
 import { productName } from '../../domain/labels';
-import type { Department, Lang } from '../../domain/types';
+import type { Lang } from '../../domain/types';
 import { fold } from '../../domain/voice';
 import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
-import { PrinterPill, ProductTile, WorkspaceBadge } from '../components/bits';
-import { Avatar, Emblem } from '../components/primitives';
-import { Rail } from '../components/Rail';
-import { greetingKey, useCategory, useNow, useT, useWorkspace, useWsCategories, useWsProducts } from '../hooks';
-import { requireManager } from './Categories';
+import { ProductTile } from '../components/bits';
+import { useCategory, useT, useWsCategories, useWsProducts } from '../hooks';
 import { OpenPacksCard } from './OpenPacks';
-import { HelpButton } from './Support';
-import { switchWorkspace } from './StaffPicker';
 
+/**
+ * Home: search, then the categories (managers also get Add category). A
+ * category shows its products; tapping one opens the print sheet.
+ */
 export function Home() {
   const { t, lang } = useT();
-  const ws = useWorkspace();
   const products = useWsProducts();
-  const usage = useApp((s) => s.usage);
-  const tz = useApp((s) => s.settings.timeZone);
   const me = useApp(activeStaff);
   const category = useUi((s) => s.category);
   const search = useUi((s) => s.search);
   const setUi = useUi((s) => s.set);
-  const now = useNow(60_000);
-
-  const open = (productId: string) => setUi({ printSheet: { productId } });
-  const other: Department = ws === 'kitchen' ? 'bar' : 'kitchen';
-  // Managers, or anyone who has just entered a manager PIN, skip the lock.
   const manager = useUi((s) => isManager(me) || s.managerUnlocked);
   const wsCats = useWsCategories();
+
+  const open = (productId: string) => setUi({ printSheet: { productId } });
 
   const cats = useMemo(
     () => wsCats.map((c) => ({ ...c, count: products.filter((p) => p.categoryId === c.id).length })),
     [wsCats, products],
-  );
-  // "All products" fills the rest of the last row, whatever the number of categories.
-  const allSpan = 3 - (cats.length % 3);
-
-  const mostUsed = useMemo(
-    () =>
-      products
-        .filter((p) => (usage[p.id] ?? 0) > 0)
-        .sort((a, b) => (usage[b.id] ?? 0) - (usage[a.id] ?? 0))
-        .slice(0, 8),
-    [products, usage],
   );
 
   const shown = useMemo(() => {
@@ -66,40 +46,10 @@ export function Home() {
   }, [products, search, category, lang]);
 
   const cat = useCategory(category && category !== 'all' ? category : null);
+  const title = cat ? cat.names[lang] : t('home.allProducts');
 
   return (
     <div className="screen">
-      <div className="topbar">
-        <Emblem />
-        <WorkspaceBadge ws={ws} canSwitch={isManager(me)} onSwitch={() => switchWorkspace(other, t, t(`ws.${other}`))} />
-        <span style={{ flex: 1 }} />
-        <PrinterPill onClick={() => useUi.getState().setTab('printer')} />
-        <HelpButton />
-        {me && (
-          <button className="me-btn" onClick={() => setUi({ accountOpen: true })} aria-label={t('account.title')}>
-            <Avatar initials={me.initials} color={me.color} photo={me.photo} size="sm" />
-          </button>
-        )}
-      </div>
-
-      <div className="greet-wrap">
-        <h1 className="greet">
-          {me ? t('login.hi', { name: firstName(me.name) }) : t(greetingKey(now, tz))}
-          <motion.span
-            className="wave"
-            aria-hidden
-            initial={{ rotate: 0 }}
-            animate={{ rotate: [0, 16, -8, 14, 0] }}
-            transition={{ delay: 0.4, duration: 1.1 }}
-          >
-            👋
-          </motion.span>
-        </h1>
-        <div className="greet-sub">
-          {t(greetingKey(now, tz))} · {weekdayLong(now, lang, tz)} {dayMonthLong(now, lang, tz)}
-        </div>
-      </div>
-
       <div className="search-row">
         <label className="search">
           <Search size={19} />
@@ -127,79 +77,53 @@ export function Home() {
           <ProductGrid list={shown} lang={lang} open={open} search={search} />
         </>
       ) : category === null ? (
-        <>
-          {/* What this team prints most comes first: one tap from opening the app. */}
-          {mostUsed.length > 0 && (
-            <Rail title={t('home.mostUsed')} backLabel={t('common.back')} nextLabel={t('common.more')}>
-              {mostUsed.map((p) => (
-                <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
-              ))}
-            </Rail>
-          )}
-
-          <div className="section-h">
-            <span className="t">{t('home.categories')}</span>
-          </div>
-          <div className="cat-grid">
-            {cats.map((c, i) => (
-              <motion.button
-                key={c.id}
-                className={`cat-tile${c.count ? '' : ' empty'}`}
-                style={{ '--c': c.color } as CSSProperties}
-                onClick={() => setUi({ category: c.id })}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.02 * i }}
-                whileTap={{ scale: 0.94 }}
-              >
-                <span className="cat-e" aria-hidden>
-                  {c.emoji}
-                </span>
-                <span className="cat-n">{c.names[lang]}</span>
-                <span className="cat-c">{c.count}</span>
-              </motion.button>
-            ))}
+        <div className="cat-grid">
+          {cats.map((c, i) => (
             <motion.button
-              className={`cat-tile all${allSpan === 1 ? ' narrow' : ''}`}
-              style={{ gridColumn: `span ${allSpan}` }}
-              onClick={() => setUi({ category: 'all' })}
-              initial={{ opacity: 0, y: 10 }}
+              key={c.id}
+              className={`cat-tile${c.count ? '' : ' empty'}`}
+              style={{ '--c': c.color } as CSSProperties}
+              onClick={() => setUi({ category: c.id })}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.16 }}
-              whileTap={{ scale: 0.94 }}
+              transition={{ delay: 0.02 * i }}
+              whileTap={{ scale: 0.96 }}
             >
               <span className="cat-e" aria-hidden>
-                <LayoutGrid size={24} />
+                {c.emoji}
               </span>
-              <span className="cat-n">{t('home.allProducts')}</span>
-              <span className="cat-c">{products.length}</span>
+              <span className="cat-n">{c.names[lang]}</span>
             </motion.button>
-          </div>
-          {/* Staff can't add categories, so they don't see the button. Managers also have it in Manage. */}
+          ))}
+          {/* Staff can't add categories, so they don't see it. */}
           {manager && (
-            <button className="add-cat" onClick={() => setUi({ categoryEditor: { categoryId: null } })}>
-              <Plus size={17} strokeWidth={2.6} />
-              {t('home.addCategory')}
-            </button>
+            <motion.button
+              className="cat-tile add"
+              onClick={() => setUi({ categoryEditor: { categoryId: null } })}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.02 * cats.length }}
+              whileTap={{ scale: 0.96 }}
+            >
+              <span className="cat-e" aria-hidden>
+                <Plus size={19} strokeWidth={2.6} />
+              </span>
+              <span className="cat-n">{t('home.addCategory')}</span>
+            </motion.button>
           )}
-        </>
+        </div>
       ) : (
         <>
           <div className="cat-head">
             <button className="icon-btn" onClick={() => setUi({ category: null })} aria-label={t('home.categories')}>
               <ChevronLeft size={22} />
             </button>
-            {cat && (
-              <span className="cat-head-e" style={{ '--c': cat.color } as CSSProperties}>
-                {cat.emoji}
-              </span>
-            )}
-            <span className="cat-head-t">{cat ? cat.names[lang] : t('home.allProducts')}</span>
+            <span className="cat-head-t">{title}</span>
             <span className="a">{t('kitchen.productsCount', { n: shown.length })}</span>
-            {cat && (
+            {cat && manager && (
               <button
                 className="icon-btn"
-                onClick={() => requireManager(() => setUi({ categoryEditor: { categoryId: cat.id } }))}
+                onClick={() => setUi({ categoryEditor: { categoryId: cat.id } })}
                 aria-label={t('catEditor.edit')}
                 title={t('catEditor.edit')}
               >
@@ -213,16 +137,12 @@ export function Home() {
             <div className="empty">
               <span className="big">{cat.emoji}</span>
               <div style={{ color: 'var(--text)', fontWeight: 750 }}>{t('home.catEmpty', { name: cat.names[lang] })}</div>
-              <div>{t('home.catEmptyHint')}</div>
-              <button
-                className="btn btn-secondary"
-                style={{ marginTop: 14 }}
-                onClick={() => requireManager(() => setUi({ productEditor: { productId: null, categoryId: cat.id } }))}
-              >
-                <Plus size={17} />
-                {t('kitchen.addProduct')}
-                {!manager && <Lock size={13} style={{ opacity: 0.6 }} />}
-              </button>
+              {manager && (
+                <button className="btn btn-secondary" style={{ marginTop: 14 }} onClick={() => setUi({ productEditor: { productId: null, categoryId: cat.id } })}>
+                  <Plus size={17} />
+                  {t('kitchen.addProduct')}
+                </button>
+              )}
             </div>
           ) : (
             <ProductGrid list={shown} lang={lang} open={open} search="" />

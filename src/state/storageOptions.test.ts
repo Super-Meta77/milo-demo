@@ -78,7 +78,7 @@ describe('help for these settings', () => {
   ] as const)('“%s” points to Label settings', (q, lang) => {
     const topic = matchTopic(q, lang);
     expect(topic?.id).toBe('label-size');
-    expect(topic?.body[lang]).toMatch(lang === 'en' ? /Manage → Label settings → Label size/ : /Yönetim → Etiket ayarları → Etiket boyutu/);
+    expect(topic?.body[lang]).toMatch(lang === 'en' ? /Settings → Label settings → Label size/ : /Ayarlar → Etiket ayarları → Etiket boyutu/);
   });
 
   it('a defrosting question says there are no Defrosted labels', () => {

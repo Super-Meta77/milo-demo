@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarDays, Check, ChevronDown, CircleExclamationPoint, Globe, Layers, Mic, PackageOpen, Printer, TriangleExclamationPoint, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Check, ChevronDown, Globe, Layers, Mic, PackageOpen, Printer, SlidersHorizontal, TriangleExclamationPoint, X } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { allergenName, ALLERGEN_EMOJI } from '../../domain/allergens';
 import { createLabel, ExpiredIngredientError, labelView, mixPart, ownUseBy, productName, resolveUseBy, shortId } from '../../domain/labels';
 import { openedAtFor } from '../../domain/openPacks';
@@ -11,11 +11,10 @@ import type { AllergenId, LabelRecord, StorageKind } from '../../domain/types';
 import { LABEL_SIZES } from '../../printing/labelSizes';
 import { checkLabelFit } from '../../printing/renderLabel';
 import { activeStaff, useApp } from '../../state/appStore';
-import { usePrinter, type PrintJob } from '../../state/printerStore';
+import { usePrinter } from '../../state/printerStore';
 import { useUi, type PrintSheetState } from '../../state/uiStore';
 import { StorageIcon } from '../components/bits';
 import { LabelPreview } from '../components/LabelPreview';
-import { PrinterArt } from '../components/PrinterArt';
 import { CloseButton, Segmented, Sheet, Stepper, Thumb } from '../components/primitives';
 import { AllergenFitNotice } from '../components/AllergenFitNotice';
 import { inWorkspace, useCategory, useFontsReady, useNow, useSticky, useT, whenText } from '../hooks';
@@ -70,8 +69,7 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
   );
   const [qty, setQty] = useState(init.quantity ?? 1);
   const [draftId] = useState(() => shortId(new Set(labels.map((l) => l.id))));
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [printed, setPrinted] = useState<LabelRecord | null>(null);
+  const [done, setDone] = useState(false);
   const [packDate, setPackDate] = useState<number | null>(null);
   /** Opened earlier than now; null: opened now. */
   const [openedChoice, setOpenedChoice] = useState<number | null>(null);
@@ -117,7 +115,7 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
   const blocked = cut || packPassed || openPassed;
 
   const print = () => {
-    if (jobId || blocked) return; // one tap, one job
+    if (done || blocked) return; // one tap, one job
     let record: LabelRecord;
     try {
       record = {
@@ -144,13 +142,11 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
     }
     useApp.getState().addLabel(record);
     useApp.getState().bumpUsage(product.id);
-    setPrinted(record);
-    setJobId(usePrinter.getState().submit(record.id, qty, 'new'));
+    setDone(true);
+    usePrinter.getState().submit(record.id, qty, 'new');
+    // Back to the products straight away: a toast says how the label got on.
+    onClose();
   };
-
-  if (jobId && printed) {
-    return <PrintingView jobId={jobId} record={printed} copies={qty} onClose={onClose} />;
-  }
 
   const shelf = product.shelfLife[storage]!;
   const days = calendarDayDiff(now, draft.useBy, tz);
@@ -194,7 +190,7 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
         )}
 
         <div className="paper-stage">
-          <LabelPreview record={draft} width={262} />
+          <LabelPreview record={draft} width={220} />
           <div className="paper-caption">
             <span>{settings.labelSize.replace('x', ' × ')} mm</span>
             <span className="sep" />
@@ -228,14 +224,12 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
           </div>
         </div>
 
-        {opened && <OpenedRow value={openedChoice} onChange={setOpenedChoice} />}
         {openPassed && (
           <div className="notice bad">
             <TriangleExclamationPoint size={20} />
             <span>{t('print.openedPassed', { when: whenText(preppedAt, now, lang, tz) })}</span>
           </div>
         )}
-        {opened && <PackDateRow value={packDate} onChange={setPackDate} />}
         {packPassed && (
           <div className="notice bad">
             <TriangleExclamationPoint size={20} />
@@ -243,20 +237,6 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
           </div>
         )}
 
-        {!opened && (
-          <MixPicker
-            department={product.department}
-            excludeId={draftId}
-            selected={mixIds}
-            onChange={(ids) => {
-              setMixIds(ids);
-              setMixGone(false);
-            }}
-            open={mixOpen}
-            setOpen={setMixOpen}
-            now={now}
-          />
-        )}
         {mixGone && (
           <div className="notice warn">
             <TriangleExclamationPoint size={20} />
@@ -264,7 +244,26 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
           </div>
         )}
 
-        <AllergenChips allergens={draft.allergens} />
+        {/* Everyday labels need none of this: it waits behind one row. */}
+        <MoreOptions sub={t(opened ? 'print.moreSubOpened' : 'print.moreSub')} set={mix.length + (pack != null ? 1 : 0) + (openedChoice != null ? 1 : 0)}>
+          <AllergenChips allergens={draft.allergens} />
+          {opened && <OpenedRow value={openedChoice} onChange={setOpenedChoice} />}
+          {opened && <PackDateRow value={packDate} onChange={setPackDate} />}
+          {!opened && (
+            <MixPicker
+              department={product.department}
+              excludeId={draftId}
+              selected={mixIds}
+              onChange={(ids) => {
+                setMixIds(ids);
+                setMixGone(false);
+              }}
+              open={mixOpen}
+              setOpen={setMixOpen}
+              now={now}
+            />
+          )}
+        </MoreOptions>
       </div>
 
       <div className="sheet-footer">
@@ -278,6 +277,38 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
         </div>
       </div>
     </>
+  );
+}
+
+/** Allergens, Made from…, opened time and pack date: folded away until someone needs them. */
+function MoreOptions({ sub, set, children }: { sub: string; set: number; children: ReactNode }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`more-box${open ? ' open' : ''}`}>
+      <button className="more-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <SlidersHorizontal size={18} />
+        <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+          <span className="t">{t('print.more')}</span>
+          {!open && <span className="s">{sub}</span>}
+        </span>
+        {set > 0 && !open && <span className="tag ok">{set}</span>}
+        <ChevronDown size={18} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            className="more-body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22 }}
+          >
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -494,172 +525,10 @@ function NoPrinterBanner() {
       {t('print.noPrinter')}
       <button
         className="btn btn-secondary btn-sm"
-        onClick={() => {
-          useUi.getState().set({ printSheet: null });
-          useUi.getState().setTab('printer');
-        }}
+        onClick={() => useUi.getState().openPrinter()}
       >
         {t('print.connect')}
       </button>
     </div>
-  );
-}
-
-/** The label rolling out of the printer, then the result. */
-export function PrintingView({
-  jobId,
-  record,
-  copies,
-  reprint,
-  onClose,
-}: {
-  jobId: string;
-  record: LabelRecord;
-  copies: number;
-  reprint?: boolean;
-  onClose: () => void;
-}) {
-  const { t, tp } = useT();
-  const job = usePrinter((s) => s.jobs.find((j) => j.id === jobId));
-  const driverKind = usePrinter((s) => s.driverKind);
-  const [last, setLast] = useState<PrintJob | undefined>(job);
-  useEffect(() => {
-    if (job) setLast(job);
-  }, [job]);
-  const j = job ?? last;
-  const state = j?.state ?? 'pending';
-  const rolling = state === 'printing' || state === 'done';
-
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  useEffect(() => {
-    if (state !== 'done') return;
-    const id = setTimeout(() => closeRef.current(), 1900);
-    return () => clearTimeout(id);
-  }, [state]);
-
-  const led =
-    state === 'done' || state === 'printing'
-      ? '#86d65c'
-      : state === 'failed'
-        ? '#ff6b5e'
-        : state === 'uncertain' || state === 'waiting'
-          ? '#ffb547'
-          : '#86d65c';
-
-  return (
-    <>
-      <div className="sheet-body" style={{ paddingTop: 18 }}>
-        <div className="printing">
-          <div className="printer-wrap">
-            <PrinterArt led={led} blinking={state === 'printing' || state === 'pending'} />
-            <div className="slot-out" style={{ width: 196 }}>
-              <motion.div
-                initial={{ y: '-104%' }}
-                animate={{ y: rolling ? '0%' : '-104%' }}
-                transition={{ duration: rolling ? 0.95 : 0.3, ease: [0.25, 0.8, 0.25, 1] }}
-                style={{ position: 'relative' }}
-              >
-                <LabelPreview record={record} width={180} reprint={reprint} />
-                {copies > 1 && state === 'done' && (
-                  <motion.span className="copies-badge" initial={{ scale: 0 }} animate={{ scale: 1 }}>
-                    ×{copies}
-                  </motion.span>
-                )}
-              </motion.div>
-            </div>
-          </div>
-
-          <div className="print-state">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={state}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}
-              >
-                {state === 'done' ? (
-                  <>
-                    <div className="big">
-                      <motion.span className="check" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', damping: 12 }}>
-                        <Check size={18} strokeWidth={3.4} />
-                      </motion.span>
-                      {tp('print.done', copies)}
-                    </div>
-                    {driverKind === 'zebra' && j?.ms ? (
-                      <div className="small">{t('print.seconds', { s: (j.ms / 1000).toFixed(1) })}</div>
-                    ) : (
-                      <span className="sim-chip">{t('printer.simulated')}</span>
-                    )}
-                  </>
-                ) : state === 'printing' || state === 'pending' ? (
-                  <div className="big" style={{ color: 'var(--text-2)' }}>
-                    {t('print.printing')}
-                  </div>
-                ) : null}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-
-          {state === 'waiting' && j?.reason && (
-            <div className="notice warn">
-              <TriangleExclamationPoint size={20} />
-              <span>{t(`print.wait.${j.reason}`)}</span>
-            </div>
-          )}
-          {state === 'failed' && (
-            <div className="notice bad">
-              <CircleExclamationPoint size={20} />
-              <span>{t('print.failed')}</span>
-            </div>
-          )}
-          {state === 'uncertain' && (
-            <div className="notice warn">
-              <TriangleExclamationPoint size={20} />
-              <span>{t('print.uncertain')}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {state !== 'pending' && state !== 'printing' && (
-        <div className="sheet-footer">
-          {state === 'done' && (
-            <button className="btn btn-secondary btn-block" onClick={onClose}>
-              {t('common.done')}
-            </button>
-          )}
-          {state === 'waiting' && (
-            <div style={{ display: 'grid', gap: 8 }}>
-              {driverKind === 'demo' && (j?.reason === 'paperOut' || j?.reason === 'headOpen') && (
-                <button className="btn btn-orange btn-block" onClick={() => usePrinter.getState().simulate('fix')}>
-                  {t('printer.simFix')}
-                </button>
-              )}
-              {j?.reason === 'noPrinter' && (
-                <button className="btn btn-primary btn-block" onClick={() => void usePrinter.getState().useDemo()}>
-                  {t('printer.useDemo')}
-                </button>
-              )}
-              <button className="btn btn-secondary btn-block" onClick={onClose}>
-                {t('print.leaveQueued')}
-              </button>
-            </div>
-          )}
-          {(state === 'failed' || state === 'uncertain') && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>
-                {t('common.close')}
-              </button>
-              <button className="btn btn-primary" style={{ flex: 1.4 }} onClick={() => usePrinter.getState().retry(jobId)}>
-                {state === 'failed' ? t('common.tryAgain') : t('detail.reprint')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </>
   );
 }

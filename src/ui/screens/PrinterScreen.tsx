@@ -1,5 +1,5 @@
 import { Bluetooth, Check, MonitorSmartphone, Printer, RotateCcw, Trash, Unplug } from 'lucide-react';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { isManager } from '../../domain/access';
 import { clock, dayMonth } from '../../domain/format';
 import { labelName, lastPrinted } from '../../domain/labels';
@@ -21,7 +21,8 @@ export const PRINTER_TRICKS = [
   { what: 'fix', key: 'printer.simFix', short: 'printer.simFix' },
 ] as const;
 
-export function PrinterScreen() {
+/** Settings → Printer: connect, test, what's printing, and the queue. */
+export function PrinterPage({ head }: { head: ReactNode }) {
   const { t, lang } = useT();
   const p = usePrinter();
   const labelSize = useApp((s) => s.settings.labelSize);
@@ -53,15 +54,8 @@ export function PrinterScreen() {
   const queue = p.jobs.filter((j) => j.kind !== 'test' || j.state !== 'done');
 
   return (
-    <div className="screen">
-      <div className="page-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h1 className="h1">{t('printer.title')}</h1>
-        {presenting && (
-          <span className="tag warn" title={t('kitchen.aboutBody')}>
-            {t('app.prototype')}
-          </span>
-        )}
-      </div>
+    <>
+      {head}
 
       <div className="printer-hero">
         <div className="art">
@@ -173,7 +167,7 @@ export function PrinterScreen() {
           </div>
         </>
       )}
-    </div>
+    </>
   );
 }
 

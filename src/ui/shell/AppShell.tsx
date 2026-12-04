@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarClock, CircleCheck, Mic, Printer, Settings, Tags, TriangleExclamationPoint } from 'lucide-react';
+import { CircleCheck, History as HistoryIcon, House, Mic, Printer, TriangleExclamationPoint } from 'lucide-react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useApp } from '../../state/appStore';
 import { usePrinter } from '../../state/printerStore';
@@ -8,18 +8,19 @@ import { useNow, useT, useWsLabels } from '../hooks';
 import { copies, expiringGroups } from '../labelGroups';
 import { rememberedPrinter } from '../printerPref';
 import { CategoryEditor, ManagerGate } from '../screens/Categories';
+import { History } from '../screens/History';
 import { Home } from '../screens/Home';
-import { Kitchen, ProductEditor, StaffEditor } from '../screens/Kitchen';
-import { MorningBrief } from '../screens/MorningBrief';
-import { OpenPacksSheet } from '../screens/OpenPacks';
-import { Onboarding } from '../screens/Onboarding';
-import { PrinterScreen } from '../screens/PrinterScreen';
-import { PrintSheet } from '../screens/PrintSheet';
+import { ProductEditor, StaffEditor } from '../screens/Kitchen';
 import { Login } from '../screens/Login';
-import { AccountSheet } from '../screens/StaffPicker';
-import { SupportSheet } from '../screens/Support';
-import { LabelDetail, Today } from '../screens/Today';
+import { MorningBrief } from '../screens/MorningBrief';
+import { Onboarding } from '../screens/Onboarding';
+import { OpenPacksSheet } from '../screens/OpenPacks';
+import { PrintSheet } from '../screens/PrintSheet';
+import { Settings } from '../screens/Manage';
+import { LabelDetail } from '../screens/Today';
 import { Voice } from '../screens/Voice';
+import { PrintWatcher } from './PrintWatcher';
+import { TopBar } from './TopBar';
 
 let reconnectTried = false;
 
@@ -27,6 +28,7 @@ export function AppShell() {
   const onboarded = useApp((s) => s.onboarded);
   const activeId = useApp((s) => s.activeStaffId);
   const tab = useUi((s) => s.tab);
+  const homeTick = useUi((s) => s.homeTick);
   const voiceOpen = useUi((s) => s.voiceOpen);
   const briefOpen = useUi((s) => s.briefOpen);
 
@@ -42,17 +44,18 @@ export function AppShell() {
     <div className="app">
       {onboarded && activeId && (
         <>
+          <TopBar />
           <motion.div
-            key={tab}
+            // Every tap on Home starts it again from the top.
+            key={tab === 'home' ? `home-${homeTick}` : tab}
             style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
           >
-            {tab === 'labels' && <Home />}
-            {tab === 'today' && <Today />}
-            {tab === 'printer' && <PrinterScreen />}
-            {tab === 'manage' && <Kitchen />}
+            {tab === 'home' && <Home />}
+            {tab === 'history' && <History />}
+            {tab === 'settings' && <Settings />}
           </motion.div>
           <TabBar />
           <AnimatePresence>{voiceOpen && <Voice key="voice" />}</AnimatePresence>
@@ -61,14 +64,12 @@ export function AppShell() {
           <OpenPacksSheet />
           <PrintSheet />
           <LabelDetail />
-          <AccountSheet />
           <ProductEditor />
           <StaffEditor />
           {/* After the product editor: "New category" opens on top of it. */}
           <CategoryEditor />
           <ManagerGate />
-          {/* Last: it opens from the account sheet and from Manage. */}
-          <SupportSheet />
+          <PrintWatcher />
         </>
       )}
       <AnimatePresence>
@@ -80,6 +81,7 @@ export function AppShell() {
   );
 }
 
+/** Three things, always in the same place: Home, Voice, History. */
 function TabBar() {
   const { t } = useT();
   const tab = useUi((s) => s.tab);
@@ -91,9 +93,6 @@ function TabBar() {
     const g = expiringGroups(labels, now, tz);
     return copies(g.expired) + copies(g.today);
   }, [labels, now, tz]);
-  const printerTrouble = usePrinter(
-    (s) => !!s.driverKind && (s.condition !== 'ready' || s.conn !== 'connected' || s.jobs.some((j) => j.state === 'waiting' || j.state === 'failed' || j.state === 'uncertain')),
-  );
 
   const item = (id: Tab, icon: ReactNode, label: string, badge?: ReactNode) => (
     <button className={`tab${tab === id ? ' active' : ''}`} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}>
@@ -107,21 +106,14 @@ function TabBar() {
 
   return (
     <nav className="tabbar">
-      {item('labels', <Tags size={23} />, t('tab.labels'))}
-      {item('today', <CalendarClock size={23} />, t('tab.today'), due > 0 ? <span className="badge">{due > 99 ? '99+' : due}</span> : null)}
+      {item('home', <House size={24} />, t('tab.home'))}
       <button className="tab-mic" onClick={() => useUi.getState().set({ voiceOpen: true })} aria-label={t('tab.voice')}>
         <span className="mic">
           <Mic size={26} strokeWidth={2.4} />
         </span>
         {t('tab.voice')}
       </button>
-      {item(
-        'printer',
-        <Printer size={23} />,
-        t('tab.printer'),
-        printerTrouble ? <span className="badge" style={{ minWidth: 12, height: 12, padding: 0, top: -2, right: -4 }} /> : null,
-      )}
-      {item('manage', <Settings size={23} />, t('tab.manage'))}
+      {item('history', <HistoryIcon size={24} />, t('tab.history'), due > 0 ? <span className="badge">{due > 99 ? '99+' : due}</span> : null)}
     </nav>
   );
 }
@@ -139,7 +131,7 @@ function Toast() {
           exit={{ opacity: 0, y: -16, x: '-50%' }}
           role="status"
         >
-          {toast.tone === 'warn' ? <TriangleExclamationPoint size={18} /> : <CircleCheck size={18} />}
+          {toast.tone === 'warn' ? <TriangleExclamationPoint size={18} /> : toast.tone === 'busy' ? <Printer size={18} /> : <CircleCheck size={18} />}
           <span className="toast-t">{toast.text}</span>
           {toast.action && (
             <button

@@ -50,19 +50,21 @@ export function ProductTile({
       transition={{ type: 'spring', stiffness: 500, damping: 30 }}
     >
       <Thumb className="tile-emoji" emoji={product.emoji} photo={product.photo} color={cat?.color} />
-      <span className="tile-name">{productName(product, lang)}</span>
-      {shelf && (
-        <span className="tile-meta">
-          <StorageIcon kind={product.defaultStorage} size={14} />
-          {shelfLifeShort(shelf, lang)}
-          {product.shelfLife.frozen && product.defaultStorage !== 'frozen' && (
-            <>
-              <span style={{ opacity: 0.5 }}>·</span>
-              <Snowflake size={13} color="var(--cyan)" />
-            </>
-          )}
-        </span>
-      )}
+      <span className="tile-body">
+        <span className="tile-name">{productName(product, lang)}</span>
+        {shelf && (
+          <span className="tile-meta">
+            <StorageIcon kind={product.defaultStorage} size={12} />
+            {shelfLifeShort(shelf, lang)}
+            {product.shelfLife.frozen && product.defaultStorage !== 'frozen' && (
+              <>
+                <span style={{ opacity: 0.5 }}>·</span>
+                <Snowflake size={11} color="var(--cyan)" />
+              </>
+            )}
+          </span>
+        )}
+      </span>
       {count ? <span className="tile-count">{count}</span> : null}
     </motion.button>
   );
