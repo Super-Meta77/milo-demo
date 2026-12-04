@@ -1,14 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Globe, Mic, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_BY_ID } from '../../data/categories';
 import { englishName, productName } from '../../domain/labels';
 import { parseVoiceCommand, type VoiceProduct, type VoiceResult } from '../../domain/voice';
 import type { Department, Lang } from '../../domain/types';
 import { useUi } from '../../state/uiStore';
 import { StorageIcon } from '../components/bits';
 import { CloseButton, Segmented, Thumb } from '../components/primitives';
-import { useT, useWorkspace, useWsProducts } from '../hooks';
+import { useCategory, useT, useWorkspace, useWsProducts } from '../hooks';
 
 /* Minimal Web Speech API types: not every TypeScript DOM lib ships them. */
 interface SpeechAlt {
@@ -155,7 +154,9 @@ export function Voice() {
   };
 
   const product = result?.productId ? byId.get(result.productId) : undefined;
-  const cat = product ? CATEGORY_BY_ID[product.categoryId] : undefined;
+  // Heard "defrosted" or "frozen" for a product that isn't kept that way: the print sheet uses its default.
+  const heardStorage = product && result?.storage && product.shelfLife[result.storage] ? result.storage : product?.defaultStorage ?? 'chilled';
+  const cat = useCategory(product?.categoryId);
 
   return (
     <motion.div
@@ -258,8 +259,8 @@ export function Voice() {
                       {productName(product, lang)}
                     </span>
                     <span className="ps-sub" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <StorageIcon kind={result.storage ?? product.defaultStorage} size={13} />
-                      {t(`storage.${result.storage ?? product.defaultStorage}`)}
+                      <StorageIcon kind={heardStorage} size={13} />
+                      {t(`storage.${heardStorage}`)}
                     </span>
                     <span className="label-says">
                       {t('voice.labelSays')}: <b>{englishName(product).toUpperCase()}</b>

@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
-import { ChevronLeft, Globe, LayoutGrid, Mic, Search, X } from 'lucide-react';
+import { ChevronLeft, Globe, LayoutGrid, Lock, Mic, Pencil, Plus, Search, X } from 'lucide-react';
 import { useMemo, type CSSProperties } from 'react';
-import { CATEGORY_BY_ID, categoriesFor } from '../../data/categories';
+import { isDryStore } from '../../data/categories';
 import { firstName } from '../../data/demo';
 import { isManager } from '../../domain/access';
 import { dayMonthLong, weekdayLong } from '../../domain/format';
@@ -12,7 +12,11 @@ import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
 import { PrinterPill, ProductTile, WorkspaceBadge } from '../components/bits';
 import { Avatar, Emblem } from '../components/primitives';
-import { greetingKey, useNow, useT, useWorkspace, useWsProducts } from '../hooks';
+import { Rail } from '../components/Rail';
+import { greetingKey, useCategory, useNow, useT, useWorkspace, useWsCategories, useWsProducts } from '../hooks';
+import { requireManager } from './Categories';
+import { OpenPacksCard } from './OpenPacks';
+import { HelpButton } from './Support';
 import { switchWorkspace } from './StaffPicker';
 
 const EXAMPLE: Record<Department, Record<Lang, string>> = {
@@ -34,11 +38,16 @@ export function Home() {
 
   const open = (productId: string) => setUi({ printSheet: { productId } });
   const other: Department = ws === 'kitchen' ? 'bar' : 'kitchen';
+  // Managers, or anyone who has just entered a manager PIN, skip the lock.
+  const manager = useUi((s) => isManager(me) || s.managerUnlocked);
+  const wsCats = useWsCategories();
 
   const cats = useMemo(
-    () => categoriesFor(ws).map((c) => ({ ...c, count: products.filter((p) => p.categoryId === c.id).length })),
-    [ws, products],
+    () => wsCats.map((c) => ({ ...c, count: products.filter((p) => p.categoryId === c.id).length })),
+    [wsCats, products],
   );
+  // "All products" fills the rest of the last row, whatever the number of categories.
+  const allSpan = 3 - (cats.length % 3);
 
   const mostUsed = useMemo(
     () =>
@@ -61,7 +70,7 @@ export function Home() {
     return list.sort((a, b) => productName(a, lang).localeCompare(productName(b, lang), lang));
   }, [products, search, category, lang]);
 
-  const cat = category && category !== 'all' ? CATEGORY_BY_ID[category] : null;
+  const cat = useCategory(category && category !== 'all' ? category : null);
 
   return (
     <div className="screen">
@@ -70,6 +79,7 @@ export function Home() {
         <WorkspaceBadge ws={ws} canSwitch={isManager(me)} onSwitch={() => switchWorkspace(other, t, t(`ws.${other}`))} />
         <span style={{ flex: 1 }} />
         <PrinterPill onClick={() => useUi.getState().setTab('printer')} />
+        <HelpButton />
         {me && (
           <button className="me-btn" onClick={() => setUi({ accountOpen: true })} aria-label={t('account.title')}>
             <Avatar initials={me.initials} color={me.color} photo={me.photo} size="sm" />
@@ -149,7 +159,8 @@ export function Home() {
               </motion.button>
             ))}
             <motion.button
-              className="cat-tile all"
+              className={`cat-tile all${allSpan === 1 ? ' narrow' : ''}`}
+              style={{ gridColumn: `span ${allSpan}` }}
               onClick={() => setUi({ category: 'all' })}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -163,17 +174,19 @@ export function Home() {
               <span className="cat-c">{products.length}</span>
             </motion.button>
           </div>
+          <button className="add-cat" onClick={() => requireManager(() => setUi({ categoryEditor: { categoryId: null } }))}>
+            <Plus size={17} strokeWidth={2.6} />
+            {t('home.addCategory')}
+            {!manager && <Lock size={13} className="add-cat-lock" aria-label={t('gate.managerOnly')} />}
+          </button>
 
           {mostUsed.length > 0 && (
             <>
-              <div className="section-h">
-                <span className="t">{t('home.mostUsed')}</span>
-              </div>
-              <div className="rail">
+              <Rail title={t('home.mostUsed')} backLabel={t('common.back')} nextLabel={t('common.more')}>
                 {mostUsed.map((p) => (
                   <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
                 ))}
-              </div>
+              </Rail>
             </>
           )}
 
@@ -204,8 +217,37 @@ export function Home() {
             )}
             <span className="cat-head-t">{cat ? cat.names[lang] : t('home.allProducts')}</span>
             <span className="a">{t('kitchen.productsCount', { n: shown.length })}</span>
+            {cat && (
+              <button
+                className="icon-btn"
+                onClick={() => requireManager(() => setUi({ categoryEditor: { categoryId: cat.id } }))}
+                aria-label={t('catEditor.edit')}
+                title={t('catEditor.edit')}
+              >
+                <Pencil size={17} />
+              </button>
+            )}
           </div>
-          <ProductGrid list={shown} lang={lang} open={open} search="" />
+          {/* The dry store, or any category with opened packs: what's open, and what runs out next. */}
+          {cat && <OpenPacksCard categoryId={cat.id} always={isDryStore(cat.id)} />}
+          {cat && !shown.length ? (
+            <div className="empty">
+              <span className="big">{cat.emoji}</span>
+              <div style={{ color: 'var(--text)', fontWeight: 750 }}>{t('home.catEmpty', { name: cat.names[lang] })}</div>
+              <div>{t('home.catEmptyHint')}</div>
+              <button
+                className="btn btn-secondary"
+                style={{ marginTop: 14 }}
+                onClick={() => requireManager(() => setUi({ productEditor: { productId: null, categoryId: cat.id } }))}
+              >
+                <Plus size={17} />
+                {t('kitchen.addProduct')}
+                {!manager && <Lock size={13} style={{ opacity: 0.6 }} />}
+              </button>
+            </div>
+          ) : (
+            <ProductGrid list={shown} lang={lang} open={open} search="" />
+          )}
         </>
       )}
     </div>

@@ -5,7 +5,7 @@ import { LEGACY_CATEGORY } from './categories';
 /**
  * Starter menus so a kitchen (and its bar) is up and running in minutes.
  * Shelf lives follow the client's working defaults (about 2 days chilled,
- * up to 29 days frozen, 24 hours once defrosted) and allergens are typical
+ * up to 29 days frozen) and allergens are typical
  * for each dish. SAMPLE DATA: every manager confirms their own.
  */
 
@@ -37,10 +37,7 @@ function p(
   aliases: string[] = [],
 ): Product {
   const shelfLife: Product['shelfLife'] = { chilled: d(chilled) };
-  if (frozen) {
-    shelfLife.frozen = d(frozen);
-    shelfLife.defrosted = h(24);
-  }
+  if (frozen) shelfLife.frozen = d(frozen);
   return {
     id: `${pack}-${key}`,
     department: 'kitchen',
@@ -205,6 +202,11 @@ const dryStore: Pack = {
     item('dry', 'soy-sauce', 'kitchen', { en: 'Soy sauce', tr: 'Soya sosu', cat: 'dry', emoji: '🥫', shelf: { opened: mo(3) }, date: 'bestBefore', keep: 'ambient', contains: ['soya', 'gluten'], aliases: ['soy', 'soya'] }),
     item('dry', 'pomegranate', 'kitchen', { en: 'Pomegranate molasses', tr: 'Nar ekşisi', cat: 'dry', emoji: '🫙', shelf: { opened: mo(6) }, date: 'bestBefore', keep: 'ambient', aliases: ['molasses', 'nar eksisi'] }),
     item('dry', 'chilli-flakes', 'kitchen', { en: 'Chilli flakes', tr: 'Pul biber', cat: 'dry', emoji: '🌶️', shelf: { opened: mo(6) }, date: 'bestBefore', keep: 'ambient', aliases: ['pul biber', 'chilli'] }),
+    item('dry', 'cumin', 'kitchen', { en: 'Ground cumin', tr: 'Kimyon', cat: 'dry', emoji: '🧂', shelf: { opened: mo(6) }, date: 'bestBefore', keep: 'ambient', aliases: ['cumin', 'kimyon'] }),
+    item('dry', 'paprika', 'kitchen', { en: 'Smoked paprika', tr: 'Füme toz biber', cat: 'dry', emoji: '🫑', shelf: { opened: mo(6) }, date: 'bestBefore', keep: 'ambient', aliases: ['paprika', 'toz biber'] }),
+    item('dry', 'sumac', 'kitchen', { en: 'Sumac', tr: 'Sumak', cat: 'dry', emoji: '🍂', shelf: { opened: mo(6) }, date: 'bestBefore', keep: 'ambient', aliases: ['sumak'] }),
+    item('dry', 'oregano', 'kitchen', { en: 'Dried oregano', tr: 'Kuru kekik', cat: 'dry', emoji: '🌿', shelf: { opened: mo(6) }, date: 'bestBefore', keep: 'ambient', aliases: ['oregano', 'kekik'] }),
+    item('dry', 'sunflower-oil', 'kitchen', { en: 'Sunflower oil', tr: 'Ayçiçek yağı', cat: 'dry', emoji: '🌻', shelf: { opened: mo(3) }, date: 'bestBefore', keep: 'ambient', aliases: ['frying oil', 'veg oil', 'aycicek yagi'] }),
     item('dry', 'breadcrumbs', 'kitchen', { en: 'Breadcrumbs', tr: 'Galeta unu', cat: 'dry', emoji: '🍞', shelf: { opened: w(4) }, date: 'bestBefore', keep: 'ambient', contains: ['gluten'], aliases: ['crumbs', 'panko', 'galeta'] }),
     item('dry', 'mayonnaise', 'kitchen', { en: 'Mayonnaise', tr: 'Mayonez', cat: 'dry', emoji: '🥚', shelf: { opened: w(8) }, date: 'bestBefore', keep: 'chilled', contains: ['eggs', 'mustard'], aliases: ['mayo'] }),
     item('dry', 'tomatoes-tin', 'kitchen', { en: 'Chopped tomatoes (tin)', tr: 'Konserve domates', cat: 'dry', emoji: '🥫', shelf: { opened: d(2) }, keep: 'chilled', aliases: ['tinned tomatoes', 'chopped tomatoes', 'domates'] }),
@@ -235,8 +237,8 @@ const bar: Pack = {
     item('bar', 'lime-juice', 'bar', { en: 'Lime juice', tr: 'Lime suyu', cat: 'juices', emoji: '🍋', shelf: { chilled: h(24) }, aliases: ['lime', 'fresh lime', 'misket limonu'] }),
     item('bar', 'lemon-juice', 'bar', { en: 'Lemon juice', tr: 'Limon suyu', cat: 'juices', emoji: '🍋', shelf: { chilled: h(24) }, aliases: ['lemon', 'limon'] }),
     item('bar', 'orange-juice', 'bar', { en: 'Orange juice', tr: 'Portakal suyu', cat: 'juices', emoji: '🍊', shelf: { chilled: d(2) }, aliases: ['oj', 'orange', 'portakal'] }),
-    item('bar', 'passion-puree', 'bar', { en: 'Passion fruit purée', tr: 'Çarkıfelek püresi', cat: 'juices', emoji: '🥭', shelf: { opened: d(5), frozen: d(29), defrosted: h(24) }, def: 'opened', aliases: ['passion fruit', 'passion', 'carkifelek'] }),
-    item('bar', 'strawberry-puree', 'bar', { en: 'Strawberry purée', tr: 'Çilek püresi', cat: 'juices', emoji: '🍓', shelf: { chilled: d(3), frozen: d(29), defrosted: h(24) }, aliases: ['strawberry', 'cilek'] }),
+    item('bar', 'passion-puree', 'bar', { en: 'Passion fruit purée', tr: 'Çarkıfelek püresi', cat: 'juices', emoji: '🥭', shelf: { opened: d(5), frozen: d(29) }, def: 'opened', aliases: ['passion fruit', 'passion', 'carkifelek'] }),
+    item('bar', 'strawberry-puree', 'bar', { en: 'Strawberry purée', tr: 'Çilek püresi', cat: 'juices', emoji: '🍓', shelf: { chilled: d(3), frozen: d(29) }, aliases: ['strawberry', 'cilek'] }),
     // Garnishes
     item('bar', 'lime-wedges', 'bar', { en: 'Lime wedges', tr: 'Lime dilimleri', cat: 'garnish', emoji: '🍋', shelf: { chilled: d(1) }, aliases: ['limes', 'wedges'] }),
     item('bar', 'lemon-slices', 'bar', { en: 'Lemon slices', tr: 'Limon dilimleri', cat: 'garnish', emoji: '🍋', shelf: { chilled: d(1) }, aliases: ['lemons', 'lemon wheels'] }),

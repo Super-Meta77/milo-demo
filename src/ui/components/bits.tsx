@@ -1,12 +1,11 @@
 import { motion } from 'motion/react';
 import { ArrowLeftRight, Camera, ChefHat, Droplets, Martini, PackageOpen, Refrigerator, Snowflake, Trash } from 'lucide-react';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CATEGORY_BY_ID } from '../../data/categories';
 import { productName } from '../../domain/labels';
 import { shelfLifeShort } from '../../domain/shelfLife';
 import type { Department, Lang, Product, StorageKind } from '../../domain/types';
 import { usePrinter } from '../../state/printerStore';
-import { useT } from '../hooks';
+import { useCategory, useT } from '../hooks';
 import { photoThumb } from '../photos';
 import { Thumb } from './primitives';
 
@@ -28,7 +27,7 @@ export function ProductTile({
   onClick: () => void;
   count?: number;
 }) {
-  const cat = CATEGORY_BY_ID[product.categoryId];
+  const cat = useCategory(product.categoryId);
   const shelf = product.shelfLife[product.defaultStorage];
   return (
     <motion.button

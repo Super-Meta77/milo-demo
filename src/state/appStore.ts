@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { CATEGORIES } from '../data/categories';
 import { DEMO_STAFF, DEMO_USAGE, demoHistory } from '../data/demo';
 import { PACK_BY_ID } from '../data/packs';
 import { canUseWorkspace } from '../domain/access';
-import type { AuditEntry, Department, KitchenSettings, LabelRecord, Product, Staff } from '../domain/types';
+import type { AuditEntry, Category, Department, KitchenSettings, LabelRecord, Product, Staff } from '../domain/types';
 import type { StringKey } from '../i18n/strings';
-import { migrateV1, type V1State } from './migrate';
+import { dropDefrosted, migrateV1, type V1State } from './migrate';
 
 export const DEFAULT_SETTINGS: KitchenSettings = {
   kitchenName: '',
@@ -27,6 +28,8 @@ interface AppState {
   onboarded: boolean;
   demo: boolean;
   settings: KitchenSettings;
+  /** Kitchen and Bar categories, in the order they show. Starts as the built-in set. */
+  categories: Category[];
   products: Product[];
   staff: Staff[];
   /** Who is logged in on this phone. */
@@ -46,12 +49,23 @@ interface AppState {
   updateSettings(patch: Partial<KitchenSettings>, log?: boolean): void;
   saveProduct(p: Product): void;
   deleteProduct(id: string): void;
+  saveCategory(c: Category): void;
+  /** Refused while products still use it, or if it's the workspace's last category. */
+  deleteCategory(id: string): boolean;
   saveStaff(s: Staff): void;
   deleteStaff(id: string): void;
   addPack(id: string): void;
   addLabel(r: LabelRecord): void;
   patchLabel(id: string, patch: Partial<LabelRecord>): void;
   addReprint(id: string, entry: LabelRecord['reprints'][number]): void;
+  /** Someone checked an expired label and dealt with it: it leaves the alert list. */
+  resolveLabel(id: string, by: Staff): void;
+  /** Undo: back on the alert list. */
+  unresolveLabel(id: string): void;
+  /** An opened pack was used up or binned: it leaves the open packs. */
+  finishLabel(id: string, by: Staff): void;
+  /** Undo: it's open again. */
+  unfinishLabel(id: string): void;
   bumpUsage(productId: string): void;
   reset(): void;
 }
@@ -66,6 +80,9 @@ const initial = {
   onboarded: false,
   demo: false,
   settings: DEFAULT_SETTINGS,
+  // Saved data from before categories were editable has none: the persist merge
+  // keeps this default, so no migration is needed.
+  categories: CATEGORIES,
   products: [] as Product[],
   staff: [] as Staff[],
   activeStaffId: null as string | null,
@@ -88,6 +105,7 @@ export const useApp = create<AppState>()(
           onboarded: true,
           demo: c.demo,
           settings,
+          categories: CATEGORIES,
           products,
           packs: c.packs,
           staff: DEMO_STAFF,
@@ -140,6 +158,28 @@ export const useApp = create<AppState>()(
         }));
       },
 
+      saveCategory(c) {
+        set((s) => {
+          const exists = s.categories.some((x) => x.id === c.id);
+          return {
+            categories: exists ? s.categories.map((x) => (x.id === c.id ? c : x)) : [...s.categories, c],
+            audit: [entry(exists ? 'audit.catChanged' : 'audit.catAdded', { name: c.names.en }), ...s.audit],
+          };
+        });
+      },
+
+      deleteCategory(id) {
+        const s = get();
+        const c = s.categories.find((x) => x.id === id);
+        if (!c || s.products.some((p) => p.categoryId === id)) return false;
+        if (s.categories.filter((x) => x.department === c.department).length <= 1) return false;
+        set({
+          categories: s.categories.filter((x) => x.id !== id),
+          audit: [entry('audit.catRemoved', { name: c.names.en }), ...s.audit],
+        });
+        return true;
+      },
+
       saveStaff(st) {
         set((s) => {
           const exists = s.staff.some((x) => x.id === st.id);
@@ -188,6 +228,52 @@ export const useApp = create<AppState>()(
         set((s) => ({ labels: s.labels.map((l) => (l.id === id ? { ...l, reprints: [...l.reprints, e] } : l)) }));
       },
 
+      resolveLabel(id, by) {
+        const l = get().labels.find((x) => x.id === id);
+        if (!l || l.resolved) return;
+        set((s) => ({
+          labels: s.labels.map((x) => (x.id === id ? { ...x, resolved: { at: Date.now(), staffId: by.id, staffInitials: by.initials } } : x)),
+          audit: [entry('audit.resolved', { name: l.productName, id: l.id, who: by.name }), ...s.audit],
+        }));
+      },
+
+      unresolveLabel(id) {
+        const l = get().labels.find((x) => x.id === id);
+        if (!l?.resolved) return;
+        set((s) => ({
+          labels: s.labels.map((x) => {
+            if (x.id !== id) return x;
+            const back = { ...x };
+            delete back.resolved;
+            return back;
+          }),
+          audit: [entry('audit.unresolved', { name: l.productName, id: l.id }), ...s.audit],
+        }));
+      },
+
+      finishLabel(id, by) {
+        const l = get().labels.find((x) => x.id === id);
+        if (!l || l.finished) return;
+        set((s) => ({
+          labels: s.labels.map((x) => (x.id === id ? { ...x, finished: { at: Date.now(), staffId: by.id, staffInitials: by.initials } } : x)),
+          audit: [entry('audit.finished', { name: l.productName, id: l.id, who: by.name }), ...s.audit],
+        }));
+      },
+
+      unfinishLabel(id) {
+        const l = get().labels.find((x) => x.id === id);
+        if (!l?.finished) return;
+        set((s) => ({
+          labels: s.labels.map((x) => {
+            if (x.id !== id) return x;
+            const back = { ...x };
+            delete back.finished;
+            return back;
+          }),
+          audit: [entry('audit.unfinished', { name: l.productName, id: l.id }), ...s.audit],
+        }));
+      },
+
       bumpUsage(productId) {
         set((s) => ({ usage: { ...s.usage, [productId]: (s.usage[productId] ?? 0) + 1 } }));
       },
@@ -198,9 +284,12 @@ export const useApp = create<AppState>()(
     }),
     {
       name: 'milo-demo',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
-      migrate: (persisted, version) => (version < 2 ? migrateV1(persisted as V1State) : persisted) as AppState,
+      migrate: (persisted, version) => {
+        const v2 = (version < 2 ? migrateV1(persisted as V1State) : persisted) as AppState;
+        return version < 3 ? dropDefrosted(v2) : v2;
+      },
     },
   ),
 );

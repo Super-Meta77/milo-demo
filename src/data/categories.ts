@@ -1,13 +1,8 @@
-import type { CategoryId, Department, Lang } from '../domain/types';
+import type { Category, CategoryId, Department } from '../domain/types';
 
-export interface Category {
-  id: CategoryId;
-  department: Department;
-  emoji: string;
-  color: string;
-  names: Record<Lang, string>;
-}
+export type { Category };
 
+/** The starting categories. Managers can add, rename and remove them: the live list is in the app store. */
 export const CATEGORIES: Category[] = [
   // Kitchen
   { id: 'sauces', department: 'kitchen', emoji: '🥣', color: '#F2A93B', names: { en: 'Sauces', tr: 'Soslar' } },
@@ -29,9 +24,17 @@ export const CATEGORIES: Category[] = [
 
 export const CATEGORY_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c])) as Record<CategoryId, Category>;
 
-export function categoriesFor(ws: Department): Category[] {
-  return CATEGORIES.filter((c) => c.department === ws);
+/** The Dry Store tiles: packs, tins and jars, with a shelf life once opened. */
+export function isDryStore(categoryId: string | undefined): boolean {
+  return categoryId === 'dry' || categoryId === 'bardry';
 }
+
+export function categoriesFor(ws: Department, list: Category[] = CATEGORIES): Category[] {
+  return list.filter((c) => c.department === ws);
+}
+
+/** Colours offered for a new category. */
+export const CATEGORY_COLORS = ['#F06B5D', '#F58A4A', '#F2A93B', '#E6C34A', '#C3D84C', '#6DBF4B', '#3FBFA0', '#5EB8E8', '#9CC7EA', '#9B84E8', '#E47FC4', '#C9935E'];
 
 /** Categories from before Kitchen and Bar, mapped onto the new kitchen tiles. */
 export const LEGACY_CATEGORY: Record<string, CategoryId> = {

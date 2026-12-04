@@ -7,7 +7,10 @@ export const DEPARTMENTS: Department[] = ['kitchen', 'bar'];
 /** Access follows the person, not the phone. Managers can work in both. */
 export type Role = 'kitchen' | 'bar' | 'manager';
 
-/** "Opened" is for packs and bottles: flour, syrups, oat milk. */
+/**
+ * "Opened" is for packs and bottles: flour, syrups, oat milk (Dry Store in the product editor).
+ * "Defrosted" is no longer offered; only labels printed before carry it.
+ */
 export type StorageKind = 'chilled' | 'frozen' | 'defrosted' | 'opened';
 export const STORAGE_KINDS: StorageKind[] = ['chilled', 'frozen', 'defrosted', 'opened'];
 
@@ -45,7 +48,23 @@ export type AllergenState = 'contains' | 'free';
 
 export type KitchenCategoryId = 'sauces' | 'prep' | 'meat' | 'dairy' | 'veg' | 'dry' | 'other';
 export type BarCategoryId = 'milk' | 'syrups' | 'juices' | 'garnish' | 'batches' | 'bardry' | 'drinks';
-export type CategoryId = KitchenCategoryId | BarCategoryId;
+/** A built-in category, or one a manager added (any other id, e.g. "c-lq3k9"). */
+export type CategoryId = KitchenCategoryId | BarCategoryId | (string & {});
+
+export interface Category {
+  id: CategoryId;
+  department: Department;
+  emoji: string;
+  color: string;
+  names: Record<Lang, string>;
+}
+
+/** Who acknowledged an expired label, and when: it leaves the alert list but stays on record. */
+export interface Resolution {
+  at: number;
+  staffId: string;
+  staffInitials: string;
+}
 
 export interface Product {
   id: string;
@@ -135,6 +154,10 @@ export interface LabelRecord {
   createdAt: number;
   reprints: { at: number; copies: number; staffInitials: string }[];
   status: LabelStatus;
+  /** Set when someone checked the expired food and dealt with it. */
+  resolved?: Resolution;
+  /** An opened pack that was used up or binned: it's no longer open. */
+  finished?: Resolution;
   demo?: boolean;
 }
 

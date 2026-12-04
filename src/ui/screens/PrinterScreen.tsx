@@ -1,22 +1,18 @@
 import { Bluetooth, Check, MonitorSmartphone, Printer, RotateCcw, Trash, Unplug } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
-import { CATEGORY_BY_ID } from '../../data/categories';
 import { labelName } from '../../domain/labels';
-import type { LabelSizeId } from '../../domain/types';
 import { webBluetoothAvailable } from '../../printing/drivers/zebraBle';
-import { LABEL_SIZE_IDS, LABEL_SIZES } from '../../printing/labelSizes';
 import { useApp } from '../../state/appStore';
 import { usePrinter, type PrintJob } from '../../state/printerStore';
 import { PrinterPill } from '../components/bits';
 import { PrinterArt } from '../components/PrinterArt';
-import { useT } from '../hooks';
+import { useCategory, useT } from '../hooks';
 import { rememberPrinter } from '../printerPref';
 
 export function PrinterScreen() {
   const { t } = useT();
   const p = usePrinter();
   const labelSize = useApp((s) => s.settings.labelSize);
-  const updateSettings = useApp((s) => s.updateSettings);
   const [testJob, setTestJob] = useState<string | null>(null);
   const testState = p.jobs.find((j) => j.id === testJob)?.state;
 
@@ -100,15 +96,6 @@ export function PrinterScreen() {
           </div>
         </div>
       )}
-
-      <div className="section-h">
-        <span className="t">{t('printer.labelSize')}</span>
-      </div>
-      <div className="sizes">
-        {LABEL_SIZE_IDS.map((id) => (
-          <SizeCard key={id} id={id} active={id === labelSize} onPick={() => updateSettings({ labelSize: id }, true)} />
-        ))}
-      </div>
 
       {p.driverKind === 'demo' && (
         <>
@@ -215,27 +202,10 @@ function ConnectOptions() {
   );
 }
 
-function SizeCard({ id, active, onPick }: { id: LabelSizeId; active: boolean; onPick: () => void }) {
-  const { t } = useT();
-  const s = LABEL_SIZES[id];
-  const k = 0.9;
-  return (
-    <button className={`size-card${active ? ' active' : ''}`} onClick={onPick} aria-pressed={active}>
-      <span className="size-box">
-        <i style={{ width: s.widthMm * k, height: s.heightMm * k }} />
-      </span>
-      <span className="t">
-        {s.widthMm} × {s.heightMm}
-      </span>
-      <span className="s">{t(`printer.size.${id}`)}</span>
-    </button>
-  );
-}
-
 function JobRow({ job }: { job: PrintJob }) {
   const { t, lang } = useT();
   const label = useApp((s) => s.labels.find((l) => l.id === job.labelId));
-  const cat = label ? CATEGORY_BY_ID[label.categoryId] : undefined;
+  const cat = useCategory(label?.categoryId);
   const name = job.kind === 'test' ? t('printer.test') : label ? labelName(label, lang) : job.labelId;
 
   const tag =

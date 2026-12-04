@@ -1,6 +1,7 @@
 import { LEGACY_CATEGORY } from '../data/categories';
 import { DEMO_STAFF, DEMO_USAGE, demoHistory } from '../data/demo';
 import { PACK_BY_ID } from '../data/packs';
+import { STORAGE_ORDER } from '../domain/shelfLife';
 import type { CategoryId, KitchenSettings, LabelRecord, LabelSizeId, Product, Staff } from '../domain/types';
 
 /* Version 1 shapes, before Kitchen and Bar. */
@@ -80,4 +81,21 @@ export function migrateV1(old: V1State, now = Date.now()) {
     workspace: 'kitchen' as const,
     activeStaffId: null,
   };
+}
+
+/**
+ * Version 2 to 3: Defrosted is no longer a storage type. Products keep their
+ * other shelf lives; labels already printed stay as they are.
+ */
+export function dropDefrosted<T extends { products?: Product[] }>(state: T): T {
+  return state.products ? { ...state, products: state.products.map(withoutDefrosted) } : state;
+}
+
+function withoutDefrosted(p: Product): Product {
+  const { defrosted, ...rest } = p.shelfLife;
+  if (!defrosted) return p;
+  // Only ever defrosted: keep its shelf life as chilled rather than leave it unprintable.
+  const shelfLife = STORAGE_ORDER.some((k) => rest[k]) ? rest : { chilled: defrosted };
+  const defaultStorage = p.defaultStorage === 'defrosted' ? STORAGE_ORDER.find((k) => shelfLife[k])! : p.defaultStorage;
+  return { ...p, shelfLife, defaultStorage };
 }

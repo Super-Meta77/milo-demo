@@ -1,8 +1,9 @@
-import { ChefHat, LogOut, Martini } from 'lucide-react';
+import { ChefHat, Headset, LogOut, Martini } from 'lucide-react';
 import { workspacesFor } from '../../domain/access';
 import type { Department } from '../../domain/types';
 import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
+import { openSupport } from '../../support/chat';
 import { Avatar, Sheet } from '../components/primitives';
 import { useT, useWorkspace } from '../hooks';
 
@@ -63,7 +64,11 @@ export function AccountSheet() {
             </div>
           </div>
 
-          <button className="btn btn-secondary btn-block" style={{ margin: '18px 0 6px' }} onClick={logOut}>
+          <button className="btn btn-secondary btn-block" style={{ marginTop: 18 }} onClick={() => openSupport('hub')}>
+            <Headset size={18} />
+            {t('support.title')}
+          </button>
+          <button className="btn btn-secondary btn-block" style={{ margin: '10px 0 6px' }} onClick={logOut}>
             <LogOut size={18} />
             {t('account.switchUser')}
           </button>

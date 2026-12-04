@@ -1,42 +1,26 @@
-import { Check, ChevronRight, Lock, Plus, RotateCcw, Search, X } from 'lucide-react';
-import { useMemo, useState, type CSSProperties } from 'react';
-import { CATEGORY_BY_ID, categoriesFor } from '../../data/categories';
+import { Check, Lock, Plus, X } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
 import { initialsFor, STAFF_COLORS } from '../../data/demo';
-import { packsFor } from '../../data/packs';
+import { isDryStore } from '../../data/categories';
+import { EMOJIS } from '../../data/emojis';
 import { isManager, managerForPin } from '../../domain/access';
-import { ALLERGEN_EMOJI, ALLERGENS, allergenName, containedAllergens } from '../../domain/allergens';
+import { ALLERGEN_EMOJI, ALLERGENS, allergenName } from '../../domain/allergens';
 import { productName } from '../../domain/labels';
-import { convertShelfLife, DURATION_UNITS, shelfLifeShort, STORAGE_ORDER, UNIT_MAX } from '../../domain/shelfLife';
-import type {
-  AllergenId,
-  AllergenState,
-  CategoryId,
-  DateKind,
-  Lang,
-  OpenedKeep,
-  Product,
-  Role,
-  ShelfLife,
-  Staff,
-  StorageKind,
-} from '../../domain/types';
-import { fold } from '../../domain/voice';
-import type { StringKey } from '../../i18n/strings';
-import { LABEL_SIZE_IDS } from '../../printing/labelSizes';
+import { convertShelfLife, DURATION_UNITS, STORAGE_ORDER, UNIT_MAX, type KeptIn } from '../../domain/shelfLife';
+import type { AllergenId, AllergenState, CategoryId, DateKind, OpenedKeep, Product, Role, ShelfLife, Staff, StorageKind } from '../../domain/types';
 import { activeStaff, useApp } from '../../state/appStore';
-import { usePrinter } from '../../state/printerStore';
 import { useUi } from '../../state/uiStore';
 import { PhotoField, StorageIcon } from '../components/bits';
 import { PinPad } from '../components/PinPad';
 import { Avatar, CloseButton, Segmented, Sheet, Stepper, Switch, Thumb } from '../components/primitives';
-import { useNow, useSticky, useT, useWorkspace, useWsProducts, whenText } from '../hooks';
-import { rememberPrinter } from '../printerPref';
+import { useCategory, useSticky, useT, useWorkspace, useWsCategories } from '../hooks';
+import { Manage } from './Manage';
 
 export function Kitchen() {
   const unlocked = useUi((s) => s.managerUnlocked);
   const me = useApp(activeStaff);
   // A manager is already signed in with their own PIN.
-  return unlocked || isManager(me) ? <KitchenSettings /> : <ManagerLock />;
+  return unlocked || isManager(me) ? <Manage /> : <ManagerLock />;
 }
 
 /* ---------- Manager lock ---------- */
@@ -69,276 +53,7 @@ function ManagerLock() {
   );
 }
 
-/* ---------- Settings ---------- */
-
-function KitchenSettings() {
-  const { t, lang } = useT();
-  const settings = useApp((s) => s.settings);
-  const ws = useWorkspace();
-  const products = useWsProducts();
-  const staff = useApp((s) => s.staff);
-  const packs = useApp((s) => s.packs);
-  const audit = useApp((s) => s.audit);
-  const me = useApp(activeStaff);
-  const updateSettings = useApp((s) => s.updateSettings);
-  const setUi = useUi((s) => s.set);
-  const now = useNow(60_000);
-  const [name, setName] = useState(settings.kitchenName);
-  const [q, setQ] = useState('');
-
-  const shown = useMemo(() => {
-    const f = fold(q, lang);
-    return products
-      .filter((p) => !f || fold([p.name, ...Object.values(p.names ?? {}), ...p.aliases].join(' '), lang).includes(f))
-      .sort((a, b) => productName(a, lang).localeCompare(productName(b, lang), lang));
-  }, [products, q, lang]);
-
-  const reset = async () => {
-    if (!window.confirm(t('kitchen.resetConfirm'))) return;
-    rememberPrinter(null);
-    await usePrinter.getState().disconnect();
-    useUi.getState().resetForSession();
-    useApp.getState().reset();
-  };
-
-  return (
-    <div className="screen">
-      <div className="page-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h1 className="h1">{t('kitchen.title')}</h1>
-        {!isManager(me) && (
-          <button className="btn btn-secondary btn-sm" onClick={() => setUi({ managerUnlocked: false })}>
-            <Lock size={15} />
-            {t('kitchen.lock')}
-          </button>
-        )}
-      </div>
-
-      {/* Kitchen */}
-      <div className="group-h">{t('kitchen.general')}</div>
-      <div className="card" style={{ paddingTop: 2 }}>
-        <div className="field">
-          <label htmlFor="k-name">{t('kitchen.kitchenName')}</label>
-          <input
-            id="k-name"
-            className="input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => name.trim() && name.trim() !== settings.kitchenName && updateSettings({ kitchenName: name.trim() }, true)}
-          />
-        </div>
-        <div className="field">
-          <span className="lbl">{t('kitchen.language')}</span>
-          <Segmented<Lang>
-            value={settings.lang}
-            onChange={(l) => updateSettings({ lang: l })}
-            options={[
-              { value: 'en', label: 'English' },
-              { value: 'tr', label: 'Türkçe' },
-            ]}
-          />
-        </div>
-      </div>
-
-      {/* Labels */}
-      <div className="group-h">{t('kitchen.labelsSection')}</div>
-      <div className="card" style={{ paddingTop: 2 }}>
-        <div className="field">
-          <span className="lbl">{t('kitchen.labelSize')} · mm</span>
-          <Segmented
-            value={settings.labelSize}
-            onChange={(v) => updateSettings({ labelSize: v }, true)}
-            options={LABEL_SIZE_IDS.map((id) => ({ value: id, label: id.replace('x', '×') }))}
-          />
-        </div>
-        <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 750 }}>{t('kitchen.showAllergens')}</div>
-            <div className="faint" style={{ fontSize: 13, fontWeight: 600 }}>
-              {t('kitchen.showAllergensHint')}
-            </div>
-          </div>
-          <Switch
-            on={settings.showAllergens}
-            onChange={(v) => updateSettings({ showAllergens: v }, true)}
-            label={t('kitchen.showAllergens')}
-          />
-        </div>
-        <div className="field">
-          <span className="lbl">{t('kitchen.useByRule')}</span>
-          <Segmented
-            value={settings.useByRule}
-            onChange={(v) => updateSettings({ useByRule: v }, true)}
-            options={[
-              { value: 'exact', label: t('kitchen.useByExact') },
-              { value: 'endOfDay', label: t('kitchen.useByEnd') },
-            ]}
-          />
-        </div>
-      </div>
-
-      {/* Products */}
-      <div className="group-h">
-        {t('kitchen.products')} · {t(`ws.${ws}`)}
-        <span className="count">{t('kitchen.productsCount', { n: products.length })}</span>
-      </div>
-      <div style={{ display: 'grid', gap: 10, padding: '0 18px 10px' }}>
-        <label className="search" style={{ margin: 0 }}>
-          <Search size={18} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('home.search', { n: products.length })} />
-          {q && (
-            <button onClick={() => setQ('')} style={{ display: 'grid' }} aria-label={t('common.close')}>
-              <X size={17} />
-            </button>
-          )}
-        </label>
-        <button className="btn btn-secondary btn-block" onClick={() => setUi({ productEditor: { productId: null } })}>
-          <Plus size={18} />
-          {t('kitchen.addProduct')}
-        </button>
-      </div>
-      <div className="list">
-        {shown.map((p) => (
-          <ProductRow key={p.id} product={p} onClick={() => setUi({ productEditor: { productId: p.id } })} />
-        ))}
-      </div>
-
-      {/* Starter menus */}
-      <div className="group-h">{t('kitchen.packs')}</div>
-      <div className="list">
-        {packsFor(ws).map((pk) => {
-          const have = packs.includes(pk.id);
-          return (
-            <div key={pk.id} className="row">
-              <span className="row-emoji">{pk.emoji}</span>
-              <span className="row-main">
-                <span className="row-title" style={{ display: 'block' }}>
-                  {pk.names[lang]}
-                </span>
-                <span className="row-sub" style={{ display: 'block' }}>
-                  {pk.blurb[lang]} · {t('setup.items', { n: pk.products.length })}
-                </span>
-              </span>
-              {have ? (
-                <span className="tag ok">{t('kitchen.added')}</span>
-              ) : (
-                <button className="btn btn-secondary btn-sm" onClick={() => useApp.getState().addPack(pk.id)}>
-                  <Plus size={15} />
-                  {t('kitchen.addPack')}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Team */}
-      <div className="group-h">
-        {t('kitchen.team')}
-        <span className="count">{t('kitchen.staffCount', { n: staff.length })}</span>
-      </div>
-      <div className="list">
-        {staff.map((s) => (
-          <button key={s.id} className="row" onClick={() => setUi({ staffEditor: { staffId: s.id } })}>
-            <Avatar initials={s.initials} color={s.color} photo={s.photo} />
-            <span className="row-main">
-              <span className="row-title" style={{ display: 'block' }}>
-                {s.name}
-              </span>
-              <span className="row-sub" style={{ display: 'block' }}>
-                {s.role === 'manager' ? t('login.bothWs') : t(`role.${s.role}`)} · {s.initials}
-              </span>
-            </span>
-            <span className="row-end">
-              <span className={`tag role-${s.role}`}>{t(`role.${s.role}`)}</span>
-              <ChevronRight size={18} />
-            </span>
-          </button>
-        ))}
-        <button className="row" onClick={() => setUi({ staffEditor: { staffId: null } })} style={{ color: 'var(--green)' }}>
-          <span className="row-emoji" style={{ '--c': '#86d65c' } as CSSProperties}>
-            <Plus size={20} />
-          </span>
-          <span className="row-main" style={{ fontWeight: 750 }}>
-            {t('kitchen.addStaff')}
-          </span>
-        </button>
-      </div>
-
-      {/* Change log */}
-      <div className="group-h">{t('kitchen.changeLog')}</div>
-      <div className="list">
-        {audit.length ? (
-          audit.slice(0, 10).map((a) => (
-            <div key={a.id} className="row" style={{ minHeight: 48 }}>
-              <span className="row-main">
-                <span className="row-title" style={{ display: 'block', fontSize: 14 }}>
-                  {t(a.key as StringKey, a.vars)}
-                </span>
-              </span>
-              <span className="row-end" style={{ fontSize: 12.5, fontWeight: 650 }}>
-                {whenText(a.at, now, lang, settings.timeZone)}
-              </span>
-            </div>
-          ))
-        ) : (
-          <div className="row faint" style={{ minHeight: 48, fontWeight: 600 }}>
-            {t('kitchen.changeLogEmpty')}
-          </div>
-        )}
-      </div>
-
-      {/* About */}
-      <div className="group-h">{t('kitchen.about')}</div>
-      <div className="card">
-        <div className="muted" style={{ fontSize: 14, fontWeight: 550, lineHeight: 1.5 }}>
-          {t('kitchen.aboutBody')}
-        </div>
-        <button className="btn btn-danger btn-block" style={{ marginTop: 14 }} onClick={() => void reset()}>
-          <RotateCcw size={17} />
-          {t('kitchen.reset')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ProductRow({ product, onClick }: { product: Product; onClick: () => void }) {
-  const { lang } = useT();
-  const cat = CATEGORY_BY_ID[product.categoryId];
-  const shelf = product.shelfLife[product.defaultStorage];
-  const contains = containedAllergens(product);
-  return (
-    <button className="row" onClick={onClick}>
-      <Thumb emoji={product.emoji} photo={product.photo} color={cat?.color} />
-      <span className="row-main">
-        <span className="row-title" style={{ display: 'block' }}>
-          {productName(product, lang)}
-        </span>
-        <span className="row-sub" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          {shelf && (
-            <>
-              <StorageIcon kind={product.defaultStorage} size={12} />
-              {shelfLifeShort(shelf, lang)}
-              <span style={{ opacity: 0.5 }}>·</span>
-            </>
-          )}
-          {contains.length ? contains.map((a) => ALLERGEN_EMOJI[a]).join(' ') : '—'}
-        </span>
-      </span>
-      <ChevronRight size={18} color="var(--text-3)" />
-    </button>
-  );
-}
-
 /* ---------- Product editor ---------- */
-
-const EMOJIS = [
-  '🍢', '🍗', '🥩', '🍖', '🥓', '🌭', '🍔', '🥙', '🌯', '🌮', '🫓', '🍕', '🍝', '🍜', '🍲', '🥘',
-  '🍛', '🍚', '🥗', '🥒', '🍅', '🧅', '🧄', '🌶️', '🫑', '🥕', '🥔', '🍆', '🥦', '🍄', '🫘', '🥜',
-  '🐟', '🦐', '🦑', '🦪', '🍣', '🥚', '🧀', '🥛', '🧈', '🍳', '🥞', '🍞', '🥖', '🥐', '🫕', '🥣',
-  '🍰', '🎂', '🍮', '🍨', '🍪', '🍫', '🍯', '🍋', '🍓', '🍏', '🫒', '🌿', '🧆', '🥟', '🥫', '🧂',
-  '🫙', '🌾', '🍸', '🍹', '🥃', '🍷', '🍺', '☕', '🍵', '🫖', '🧊', '🥤', '🍊', '🍒', '🥭', '🥥',
-];
 
 interface Draft {
   name: string;
@@ -354,11 +69,31 @@ interface Draft {
   aliases: string[];
 }
 
-const DEFAULT_SHELF: Record<StorageKind, ShelfLife> = {
+const DEFAULT_SHELF: Record<KeptIn, ShelfLife> = {
   chilled: { amount: 2, unit: 'days' },
   frozen: { amount: 29, unit: 'days' },
-  defrosted: { amount: 24, unit: 'hours' },
   opened: { amount: 3, unit: 'months' },
+};
+
+const NEW_PRODUCT: Draft = {
+  name: '',
+  trName: '',
+  categoryId: '',
+  emoji: '🥗',
+  shelfLife: { chilled: DEFAULT_SHELF.chilled },
+  defaultStorage: 'chilled',
+  dateKind: 'useBy',
+  openedKeep: 'chilled',
+  allergens: {},
+  aliases: [],
+};
+
+/** A new Dry Store product: a pack with a shelf life once opened, kept ambient, best before. */
+const DRY_STORE: Pick<Draft, 'shelfLife' | 'defaultStorage' | 'dateKind' | 'openedKeep'> = {
+  shelfLife: { opened: DEFAULT_SHELF.opened },
+  defaultStorage: 'opened',
+  dateKind: 'bestBefore',
+  openedKeep: 'ambient',
 };
 
 export function ProductEditor() {
@@ -367,17 +102,19 @@ export function ProductEditor() {
   const close = () => useUi.getState().set({ productEditor: null });
   return (
     <Sheet open={!!ed} onClose={close} full label="Product">
-      {sticky && <ProductEditorBody key={sticky.productId ?? 'new'} productId={sticky.productId} onClose={close} />}
+      {sticky && (
+        <ProductEditorBody key={sticky.productId ?? `new-${sticky.categoryId ?? ''}`} productId={sticky.productId} categoryId={sticky.categoryId} onClose={close} />
+      )}
     </Sheet>
   );
 }
 
-function ProductEditorBody({ productId, onClose }: { productId: string | null; onClose: () => void }) {
+function ProductEditorBody({ productId, categoryId, onClose }: { productId: string | null; categoryId?: string; onClose: () => void }) {
   const { t, lang } = useT();
   const ws = useWorkspace();
   const existing = useApp((s) => s.products.find((p) => p.id === productId));
   const department = existing?.department ?? ws;
-  const cats = categoriesFor(department);
+  const cats = useWsCategories(department);
   const [d, setD] = useState<Draft>(() =>
     existing
       ? {
@@ -393,22 +130,16 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
           allergens: { ...existing.allergens },
           aliases: [...existing.aliases],
         }
-      : {
-          name: '',
-          trName: '',
-          categoryId: cats[0].id,
-          emoji: department === 'bar' ? '🍸' : '🥗',
-          shelfLife: { chilled: DEFAULT_SHELF.chilled },
-          defaultStorage: 'chilled',
-          dateKind: 'useBy',
-          openedKeep: 'chilled',
-          allergens: {},
-          aliases: [],
-        },
+      : isDryStore(categoryId)
+        ? { ...NEW_PRODUCT, ...DRY_STORE, categoryId: categoryId!, emoji: '🫙' }
+        : { ...NEW_PRODUCT, categoryId: categoryId ?? cats[0]?.id ?? '', emoji: department === 'bar' ? '🍸' : '🥗' },
   );
   const [nick, setNick] = useState('');
   const [tried, setTried] = useState(false);
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  // A new product put in the Dry Store before its storage was touched starts as a Dry Store pack.
+  const pickCategory = (id: string) =>
+    patch(!existing && isDryStore(id) && d.shelfLife === NEW_PRODUCT.shelfLife ? { categoryId: id, ...DRY_STORE } : { categoryId: id });
 
   const unanswered = ALLERGENS.filter((a) => !d.allergens[a]).length;
   const storages = STORAGE_ORDER.filter((k) => d.shelfLife[k]);
@@ -425,7 +156,9 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
     if (s) shelfLife[k] = s;
     else delete shelfLife[k];
     const on = STORAGE_ORDER.filter((x) => shelfLife[x]);
-    patch({ shelfLife, defaultStorage: shelfLife[d.defaultStorage] ? d.defaultStorage : (on[0] ?? 'chilled') });
+    // Dry Store just switched on: ambient until someone says it needs chilling once opened.
+    const openedKeep = k === 'opened' && s && !d.shelfLife.opened ? 'ambient' : d.openedKeep;
+    patch({ shelfLife, openedKeep, defaultStorage: shelfLife[d.defaultStorage] ? d.defaultStorage : (on[0] ?? 'chilled') });
   };
 
   const addNick = () => {
@@ -465,7 +198,8 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
     onClose();
   };
 
-  const color = CATEGORY_BY_ID[d.categoryId]?.color;
+  const color = useCategory(d.categoryId)?.color;
+  const newCategory = () => useUi.getState().set({ categoryEditor: { categoryId: null, onSaved: (id) => patch({ categoryId: id }) } });
 
   return (
     <>
@@ -509,11 +243,15 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
           <span className="lbl">{t('editor.category')}</span>
           <div className="chips" style={{ padding: 0, flexWrap: 'wrap' }}>
             {cats.map((c) => (
-              <button key={c.id} className={`chip${d.categoryId === c.id ? ' active' : ''}`} onClick={() => patch({ categoryId: c.id })}>
+              <button key={c.id} className={`chip${d.categoryId === c.id ? ' active' : ''}`} onClick={() => pickCategory(c.id)}>
                 <span className="e">{c.emoji}</span>
                 {c.names[lang]}
               </button>
             ))}
+            <button className="chip chip-add" onClick={newCategory}>
+              <Plus size={15} strokeWidth={2.6} />
+              {t('editor.newCategory')}
+            </button>
           </div>
         </div>
 
@@ -551,10 +289,13 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
               const s = d.shelfLife[k];
               return (
                 <div key={k} className={`shelf-row${s ? '' : ' off'}`}>
-                  <Switch on={!!s} onChange={(on) => setShelf(k, on ? DEFAULT_SHELF[k] : undefined)} label={t(`storage.${k}`)} />
+                  <Switch on={!!s} onChange={(on) => setShelf(k, on ? DEFAULT_SHELF[k] : undefined)} label={t(`editor.store.${k}`)} />
                   <span className="name">
                     <StorageIcon kind={k} />
-                    {t(`storage.${k}`)}
+                    <span className="name-t">
+                      {t(`editor.store.${k}`)}
+                      <small>{t(`editor.storeHint.${k}`)}</small>
+                    </span>
                   </span>
                   {s && (
                     <button

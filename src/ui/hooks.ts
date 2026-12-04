@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { clock, dayMonth, weekdayShort } from '../domain/format';
 import { useByState, type UseByState } from '../domain/shelfLife';
 import { calendarDayDiff, toWall } from '../domain/time';
-import type { Department, Lang, LabelRecord, Product } from '../domain/types';
+import type { Category, Department, Lang, LabelRecord, Product } from '../domain/types';
 import { translate, translatePlural, type StringKey, type Vars } from '../i18n/strings';
 import { loadLabelFonts } from '../printing/renderLabel';
 import { useApp } from '../state/appStore';
@@ -28,6 +28,19 @@ export function useWsLabels(): LabelRecord[] {
   const ws = useWorkspace();
   const labels = useApp((s) => s.labels);
   return useMemo(() => labels.filter((l) => inWorkspace(l, ws)), [labels, ws]);
+}
+
+/** A workspace's categories, in their display order (this workspace by default). */
+export function useWsCategories(ws?: Department): Category[] {
+  const current = useWorkspace();
+  const dept = ws ?? current;
+  const all = useApp((s) => s.categories);
+  return useMemo(() => all.filter((c) => c.department === dept), [all, dept]);
+}
+
+/** One category, kept up to date when a manager edits it. Undefined once it's deleted. */
+export function useCategory(id: string | null | undefined): Category | undefined {
+  return useApp((s) => (id ? s.categories.find((c) => c.id === id) : undefined));
 }
 
 /** The current photo of a label's product, if it has one. */

@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarDays, Check, ChevronDown, CircleExclamationPoint, Globe, Layers, Mic, Printer, TriangleExclamationPoint, X } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, CircleExclamationPoint, Globe, Layers, Mic, PackageOpen, Printer, TriangleExclamationPoint, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CATEGORY_BY_ID } from '../../data/categories';
 import { allergenName, ALLERGEN_EMOJI } from '../../domain/allergens';
 import { createLabel, ExpiredIngredientError, labelView, mixPart, ownUseBy, productName, resolveUseBy, shortId } from '../../domain/labels';
+import { openedAtFor } from '../../domain/openPacks';
 import { shelfLifeText, STORAGE_ORDER } from '../../domain/shelfLife';
 import { calendarDayDiff, endOfDay, fromWall, toWall } from '../../domain/time';
 import { clock, dayMonth, weekdayShort } from '../../domain/format';
@@ -18,7 +18,7 @@ import { LabelPreview } from '../components/LabelPreview';
 import { PrinterArt } from '../components/PrinterArt';
 import { CloseButton, Segmented, Sheet, Stepper, Thumb } from '../components/primitives';
 import { AllergenFitNotice } from '../components/AllergenFitNotice';
-import { inWorkspace, useFontsReady, useNow, useSticky, useT, whenText } from '../hooks';
+import { inWorkspace, useCategory, useFontsReady, useNow, useSticky, useT, whenText } from '../hooks';
 
 export function PrintSheet() {
   const ps = useUi((s) => s.printSheet);
@@ -37,6 +37,17 @@ function isoDate(ms: number, tz: string): string {
   return `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`;
 }
 
+/** "2026-03-12T09:30" in the kitchen's time zone, for a date-and-time input. */
+function isoDateTime(ms: number, tz: string): string {
+  const w = toWall(ms, tz);
+  return `${isoDate(ms, tz)}T${String(w.hour).padStart(2, '0')}:${String(w.minute).padStart(2, '0')}`;
+}
+
+function fromIsoDateTime(v: string, tz: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);
+  return m ? fromWall({ year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5], second: 0 }, tz) : null;
+}
+
 function fromIsoDate(v: string, tz: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   return m ? fromWall({ year: +m[1], month: +m[2], day: +m[3], hour: 12, minute: 0, second: 0 }, tz) : null;
@@ -45,6 +56,7 @@ function fromIsoDate(v: string, tz: string): number | null {
 function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () => void }) {
   const { t, tp, lang } = useT();
   const product = useApp((s) => s.products.find((p) => p.id === init.productId));
+  const cat = useCategory(product?.categoryId);
   const settings = useApp((s) => s.settings);
   const me = useApp(activeStaff);
   const labels = useApp((s) => s.labels);
@@ -61,6 +73,8 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
   const [jobId, setJobId] = useState<string | null>(null);
   const [printed, setPrinted] = useState<LabelRecord | null>(null);
   const [packDate, setPackDate] = useState<number | null>(null);
+  /** Opened earlier than now; null: opened now. */
+  const [openedChoice, setOpenedChoice] = useState<number | null>(null);
   const [mixIds, setMixIds] = useState<string[]>([]);
   const [mixOpen, setMixOpen] = useState(false);
   const [mixGone, setMixGone] = useState(false);
@@ -73,14 +87,16 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
     [opened, mixIds, labels, now],
   );
   const pack = opened ? packDate : null;
+  // An opened pack's date counts from when it was opened, never from later than now.
+  const preppedAt = opened ? openedAtFor(openedChoice, now) : now;
 
   const draft = useMemo(() => {
     if (!product) return null;
     return {
-      ...createLabel({ product, storage, preppedAt: now, staff, settings, quantity: qty, takenIds: new Set(), packDate: pack, mixFrom: mix }),
+      ...createLabel({ product, storage, preppedAt, staff, settings, quantity: qty, takenIds: new Set(), packDate: pack, mixFrom: mix }),
       id: draftId,
     };
-  }, [product, storage, now, staff, settings, qty, draftId, pack, mix]);
+  }, [product, storage, preppedAt, staff, settings, qty, draftId, pack, mix]);
 
   const fit = useMemo(
     () => (draft && fontsReady ? checkLabelFit(labelView(draft, tz), LABEL_SIZES[settings.labelSize]) : null),
@@ -90,20 +106,32 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
   if (!product || !draft) return null;
 
   const limit = resolveUseBy(
-    ownUseBy({ product, storage, preppedAt: now, settings }),
+    ownUseBy({ product, storage, preppedAt, settings }),
     pack != null ? endOfDay(pack, tz) : null,
     mix.map(mixPart),
   ).limit;
   const packPassed = pack != null && endOfDay(pack, tz) <= now;
+  // Opened so long ago that its shelf life after opening has run out.
+  const openPassed = opened && !packPassed && draft.useBy <= now;
   const cut = !!fit && !fit.ok;
-  const blocked = cut || packPassed;
+  const blocked = cut || packPassed || openPassed;
 
   const print = () => {
     if (jobId || blocked) return; // one tap, one job
     let record: LabelRecord;
     try {
       record = {
-        ...createLabel({ product, storage, preppedAt: Date.now(), staff, settings, quantity: qty, takenIds: new Set(), packDate: pack, mixFrom: mix }),
+        ...createLabel({
+          product,
+          storage,
+          preppedAt: opened ? openedAtFor(openedChoice, Date.now()) : Date.now(),
+          staff,
+          settings,
+          quantity: qty,
+          takenIds: new Set(),
+          packDate: pack,
+          mixFrom: mix,
+        }),
         id: draftId,
       };
     } catch (e) {
@@ -124,7 +152,6 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
     return <PrintingView jobId={jobId} record={printed} copies={qty} onClose={onClose} />;
   }
 
-  const cat = CATEGORY_BY_ID[product.categoryId];
   const shelf = product.shelfLife[storage]!;
   const days = calendarDayDiff(now, draft.useBy, tz);
   const hours = Math.round((draft.useBy - now) / 3_600_000);
@@ -196,11 +223,18 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
               </div>
             )}
           </div>
-          <div className={`rel${packPassed ? ' bad' : ''}`}>
-            {packPassed ? '—' : days >= 1 ? tp('print.inDays', days) : tp('print.inHours', Math.max(1, hours))}
+          <div className={`rel${packPassed || openPassed ? ' bad' : ''}`}>
+            {packPassed || openPassed ? '—' : days >= 1 ? tp('print.inDays', days) : tp('print.inHours', Math.max(1, hours))}
           </div>
         </div>
 
+        {opened && <OpenedRow value={openedChoice} onChange={setOpenedChoice} />}
+        {openPassed && (
+          <div className="notice bad">
+            <TriangleExclamationPoint size={20} />
+            <span>{t('print.openedPassed', { when: whenText(preppedAt, now, lang, tz) })}</span>
+          </div>
+        )}
         {opened && <PackDateRow value={packDate} onChange={setPackDate} />}
         {packPassed && (
           <div className="notice bad">
@@ -244,6 +278,44 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
         </div>
       </div>
     </>
+  );
+}
+
+/** Opened packs: when it was opened. Earlier than now only, so the date can only come forward. */
+function OpenedRow({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const { t, lang } = useT();
+  const tz = useApp((s) => s.settings.timeZone);
+  const now = useNow(30_000);
+  return (
+    <div className="pack-row">
+      <PackageOpen size={20} color="var(--text-3)" />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 750, fontSize: 14.5 }}>{t('print.openedAt')}</div>
+        <div className="faint" style={{ fontSize: 12.5, fontWeight: 600 }}>
+          {value != null ? whenText(value, now, lang, tz) : t('print.openedNow')}
+        </div>
+      </div>
+      <label className="btn btn-secondary btn-sm date-btn">
+        {value != null ? t('common.edit') : t('print.openedEarlier')}
+        <input
+          type="datetime-local"
+          value={isoDateTime(value ?? now, tz)}
+          max={isoDateTime(now, tz)}
+          min={isoDateTime(now - 400 * 86_400_000, tz)}
+          onChange={(e) => {
+            const ms = fromIsoDateTime(e.target.value, tz);
+            // Now, or a time still to come, is "opened now".
+            onChange(ms == null || ms >= Date.now() - 60_000 ? null : ms);
+          }}
+          aria-label={t('print.openedAt')}
+        />
+      </label>
+      {value != null && (
+        <button className="icon-btn" onClick={() => onChange(null)} aria-label={t('common.clear')}>
+          <X size={18} />
+        </button>
+      )}
+    </div>
   );
 }
 

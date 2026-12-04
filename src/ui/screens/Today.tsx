@@ -2,20 +2,23 @@ import { motion } from 'motion/react';
 import {
   CalendarClock,
   CalendarDays,
+  Check,
   ChevronRight,
+  CircleCheck,
   Clock,
   Layers,
+  PackageCheck,
   Printer,
   Sparkles,
   Tag,
   Thermometer,
   TriangleExclamationPoint,
+  Undo2,
   X,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { CATEGORY_BY_ID } from '../../data/categories';
 import { firstName } from '../../data/demo';
-import { dayMonthLong, weekdayLong } from '../../domain/format';
+import { clock, dayMonthLong, weekdayLong } from '../../domain/format';
 import { labelName, labelView } from '../../domain/labels';
 import type { LabelRecord } from '../../domain/types';
 import { LABEL_SIZES } from '../../printing/labelSizes';
@@ -27,11 +30,13 @@ import { AllergenFitNotice } from '../components/AllergenFitNotice';
 import { StorageIcon } from '../components/bits';
 import { LabelPreview } from '../components/LabelPreview';
 import { CloseButton, Emblem, Sheet, Stepper, Thumb } from '../components/primitives';
-import { greetingKey, useByText, useFontsReady, useNow, useProductPhoto, useSticky, useT, useWsLabels, whenText } from '../hooks';
-import { copies, expiringGroups, printedToday, riskFrom, type RiskLevel } from '../labelGroups';
+import { greetingKey, useByText, useCategory, useFontsReady, useNow, useProductPhoto, useSticky, useT, useWsLabels, whenText } from '../hooks';
+import { checkedToday, copies, expiringGroups, printedToday, riskFrom, type RiskLevel } from '../labelGroups';
+import { checkOff } from './Categories';
+import { finishPack, OpenPacksCard } from './OpenPacks';
 import { PrintingView } from './PrintSheet';
 
-type SectionKey = 'expired' | 'today' | 'tomorrow' | 'later' | 'labelled';
+type SectionKey = 'expired' | 'today' | 'tomorrow' | 'later' | 'labelled' | 'checked';
 
 const SECTION_ICON: Record<SectionKey, ReactNode> = {
   expired: <TriangleExclamationPoint size={16} strokeWidth={2.5} />,
@@ -39,6 +44,7 @@ const SECTION_ICON: Record<SectionKey, ReactNode> = {
   tomorrow: <CalendarClock size={16} strokeWidth={2.5} />,
   later: <CalendarDays size={16} strokeWidth={2.5} />,
   labelled: <Tag size={16} strokeWidth={2.5} />,
+  checked: <CircleCheck size={16} strokeWidth={2.5} />,
 };
 
 export function Today() {
@@ -51,6 +57,8 @@ export function Today() {
   const setFilter = (f: TodayFilter) => useUi.getState().set({ todayFilter: filter === f ? 'all' : f });
   const groups = useMemo(() => expiringGroups(labels, now, tz), [labels, now, tz]);
   const printed = useMemo(() => printedToday(labels, now, tz), [labels, now, tz]);
+  const checked = useMemo(() => checkedToday(labels, now, tz), [labels, now, tz]);
+  const showChecked = (filter === 'all' || filter === 'expired') && checked.length > 0;
   const risk = useMemo(() => riskFrom(groups), [groups]);
   const open = (id: string) => useUi.getState().set({ labelDetailId: id });
 
@@ -102,6 +110,8 @@ export function Today() {
         ))}
       </div>
 
+      {filter === 'all' && <OpenPacksCard />}
+
       {filter !== 'all' && (
         <div style={{ padding: '12px 18px 0' }}>
           <button className="chip" onClick={() => useUi.getState().set({ todayFilter: 'all' })}>
@@ -119,10 +129,18 @@ export function Today() {
               {s.title}
               <span className="count">{copies(s.list)}</span>
             </div>
+            {s.key === 'expired' && s.list.length > 0 && <div className="risk-hint">{t('resolve.hint')}</div>}
             {s.list.length ? (
               <div className="list">
                 {s.list.map((l) => (
-                  <LabelRow key={l.id} label={l} now={now} showPrintedAt={s.key === 'labelled'} onClick={() => open(l.id)} />
+                  <LabelRow
+                    key={l.id}
+                    label={l}
+                    now={now}
+                    showPrintedAt={s.key === 'labelled'}
+                    onClick={() => open(l.id)}
+                    action={s.key === 'expired' ? <CheckOffButton label={l} /> : undefined}
+                  />
                 ))}
               </div>
             ) : (
@@ -134,6 +152,21 @@ export function Today() {
         ))
       ) : (
         <Empty filtered={filter !== 'all'} />
+      )}
+
+      {showChecked && (
+        <section>
+          <div className="risk-h checked">
+            <span className="ic">{SECTION_ICON.checked}</span>
+            {t('today.h.checked')}
+            <span className="count">{copies(checked)}</span>
+          </div>
+          <div className="list">
+            {checked.map((l) => (
+              <LabelRow key={l.id} label={l} now={now} onClick={() => open(l.id)} />
+            ))}
+          </div>
+        </section>
       )}
 
       <button className="brief-card" onClick={() => useUi.getState().set({ briefOpen: true })}>
@@ -208,51 +241,95 @@ function StatusTag({ label }: { label: LabelRecord }) {
   return <span className={`tag ${cls}`}>{t(`today.status.${label.status}`)}</span>;
 }
 
+/** ✓ on an expired row: someone checked it and dealt with it. */
+export function CheckOffButton({ label }: { label: LabelRecord }) {
+  const { t, lang } = useT();
+  return (
+    <motion.button
+      className="check-btn"
+      onClick={() => checkOff(label, lang)}
+      whileTap={{ scale: 0.88 }}
+      aria-label={`${t('resolve.button')}: ${labelName(label, lang)}`}
+      title={t('resolve.button')}
+    >
+      <Check size={20} strokeWidth={3} />
+    </motion.button>
+  );
+}
+
 export function LabelRow({
   label,
   now,
   onClick,
   showPrintedAt,
+  action,
 }: {
   label: LabelRecord;
   now: number;
   onClick: () => void;
   showPrintedAt?: boolean;
+  /** A button at the end of the row (e.g. ✓ for an expired label). */
+  action?: ReactNode;
 }) {
   const { t, lang } = useT();
   const tz = useApp((s) => s.settings.timeZone);
   const photo = useProductPhoto(label.productId);
   const ub = useByText(label.useBy, now, lang, tz);
-  const cat = CATEGORY_BY_ID[label.categoryId];
+  const cat = useCategory(label.categoryId);
   const first = showPrintedAt ? whenText(label.createdAt, now, lang, tz).split(' ').slice(-1)[0] : `#${label.id}`;
-  return (
-    <button className="row" onClick={onClick}>
+  const content = (
+    <>
       <Thumb emoji={label.emoji} photo={photo} color={cat?.color} />
       <span className="row-main">
         <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{labelName(label, lang)}</span>
           {label.quantity > 1 && <span className="faint">×{label.quantity}</span>}
         </span>
-        <span className="row-sub" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          {first}
-          <span style={{ opacity: 0.5 }}>·</span>
-          <StorageIcon kind={label.storage} size={12} />
-          <span style={{ opacity: 0.5 }}>·</span>
-          {t('today.by', { who: label.staffInitials })}
-          {label.mixFrom?.length ? (
-            <span className="tag info">
-              <Layers size={10} />
-              {t('today.mix')}
+        {label.resolved ? (
+          <span className="row-sub" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            {first}
+            <span className="tag ok">
+              <Check size={10} strokeWidth={3} />
+              {t('resolve.tag', { who: label.resolved.staffInitials, time: clock(label.resolved.at, tz) })}
             </span>
-          ) : null}
-          <StatusTag label={label} />
-        </span>
+          </span>
+        ) : (
+          <span className="row-sub" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            {first}
+            <span style={{ opacity: 0.5 }}>·</span>
+            <StorageIcon kind={label.storage} size={12} />
+            <span style={{ opacity: 0.5 }}>·</span>
+            {t('today.by', { who: label.staffInitials })}
+            {label.mixFrom?.length ? (
+              <span className="tag info">
+                <Layers size={10} />
+                {t('today.mix')}
+              </span>
+            ) : null}
+            <StatusTag label={label} />
+          </span>
+        )}
       </span>
       <span className={`ub ${ub.state === 'later' ? '' : ub.state}`}>
         {ub.main}
         <small>{ub.sub}</small>
       </span>
-    </button>
+    </>
+  );
+  if (!action) {
+    return (
+      <button className={`row${label.resolved ? ' done' : ''}`} onClick={onClick}>
+        {content}
+      </button>
+    );
+  }
+  return (
+    <div className="row has-action">
+      <button className="row-hit" onClick={onClick}>
+        {content}
+      </button>
+      {action}
+    </div>
   );
 }
 
@@ -275,6 +352,7 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
   const tz = useApp((s) => s.settings.timeZone);
   const sizeId = useApp((s) => s.settings.labelSize);
   const photo = useProductPhoto(label?.productId ?? '');
+  const cat = useCategory(label?.categoryId);
   const fontsReady = useFontsReady();
   const now = useNow(15_000);
   const [n, setN] = useState(1);
@@ -288,8 +366,11 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
   if (!label) return null;
   if (jobId) return <PrintingView jobId={jobId} record={label} copies={n} reprint onClose={onClose} />;
 
-  const cat = CATEGORY_BY_ID[label.categoryId];
   const expired = label.useBy <= now;
+  const resolved = label.resolved;
+  const finished = label.finished;
+  const finisher = finished ? (staff.find((s) => s.id === finished.staffId)?.name ?? finished.staffInitials) : '';
+  const checker = resolved ? (staff.find((s) => s.id === resolved.staffId)?.name ?? resolved.staffInitials) : '';
   const who = staff.find((s) => s.id === label.staffId)?.name ?? label.staffInitials;
   const reprintCopies = label.reprints.reduce((a, r) => a + r.copies, 0);
   const opened = label.storage === 'opened';
@@ -377,7 +458,17 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
           </>
         ) : null}
 
-        {expired ? (
+        {finished ? (
+          <div className="notice ok" style={{ marginTop: 14 }}>
+            <PackageCheck size={20} />
+            <span>{t('packs.finishedNote', { who: finisher, when: whenText(finished.at, now, lang, tz) })}</span>
+          </div>
+        ) : resolved ? (
+          <div className="notice ok" style={{ marginTop: 14 }}>
+            <CircleCheck size={20} />
+            <span>{t('resolve.note', { who: checker, when: whenText(resolved.at, now, lang, tz) })}</span>
+          </div>
+        ) : expired ? (
           <div className="notice bad" style={{ marginTop: 14 }}>
             <TriangleExclamationPoint size={20} />
             <span>{t('detail.expiredNote')}</span>
@@ -392,18 +483,51 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </div>
       <div className="sheet-footer">
-        <div className="print-row">
-          <Stepper value={n} onChange={setN} max={10} small label={t('print.quantity')} />
+        {opened && !finished && !resolved && !expired && label.status !== 'failed' && (
           <button
-            className="btn btn-primary btn-lg"
-            disabled={expired || !!cut}
-            onClick={() => setJobId(usePrinter.getState().submit(label.id, n, 'reprint'))}
+            className="btn btn-secondary btn-block"
+            style={{ marginBottom: 10 }}
+            onClick={() => {
+              finishPack(label, lang);
+              onClose();
+            }}
           >
-            <Printer size={20} strokeWidth={2.4} />
-            {t('detail.reprint')}
-            {n > 1 ? ` ×${n}` : ''}
+            <PackageCheck size={18} />
+            {t('packs.finishLong')}
           </button>
-        </div>
+        )}
+        {finished ? (
+          <button className="btn btn-secondary btn-block" onClick={() => useApp.getState().unfinishLabel(label.id)}>
+            <Undo2 size={18} />
+            {t('packs.unfinish')}
+          </button>
+        ) : resolved ? (
+          <button className="btn btn-secondary btn-block" onClick={() => useApp.getState().unresolveLabel(label.id)}>
+            <Undo2 size={18} />
+            {t('resolve.undo')}
+          </button>
+        ) : expired ? (
+          // Reprinting is blocked once the date has passed: what's left is to check it off.
+          <button
+            className="btn btn-primary btn-lg btn-block"
+            onClick={() => {
+              checkOff(label, lang);
+              onClose();
+            }}
+          >
+            <Check size={20} strokeWidth={3} />
+            {t('resolve.buttonLong')}
+          </button>
+        ) : (
+          <div className="print-row">
+            <Stepper value={n} onChange={setN} max={10} small label={t('print.quantity')} />
+            <button className="btn btn-primary btn-lg" disabled={!!cut} onClick={() => setJobId(usePrinter.getState().submit(label.id, n, 'reprint'))}>
+              <Printer size={20} strokeWidth={2.4} />
+              {t('detail.reprint')}
+              {n > 1 ? ` ×${n}` : ''}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

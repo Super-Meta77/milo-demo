@@ -7,14 +7,17 @@ import { useUi, type Tab } from '../../state/uiStore';
 import { useNow, useT, useWsLabels } from '../hooks';
 import { copies, expiringGroups } from '../labelGroups';
 import { rememberedPrinter } from '../printerPref';
+import { CategoryEditor, ManagerGate } from '../screens/Categories';
 import { Home } from '../screens/Home';
 import { Kitchen, ProductEditor, StaffEditor } from '../screens/Kitchen';
 import { MorningBrief } from '../screens/MorningBrief';
+import { OpenPacksSheet } from '../screens/OpenPacks';
 import { Onboarding } from '../screens/Onboarding';
 import { PrinterScreen } from '../screens/PrinterScreen';
 import { PrintSheet } from '../screens/PrintSheet';
 import { Login } from '../screens/Login';
 import { AccountSheet } from '../screens/StaffPicker';
+import { SupportSheet } from '../screens/Support';
 import { LabelDetail, Today } from '../screens/Today';
 import { Voice } from '../screens/Voice';
 
@@ -54,11 +57,18 @@ export function AppShell() {
           <TabBar />
           <AnimatePresence>{voiceOpen && <Voice key="voice" />}</AnimatePresence>
           <AnimatePresence>{briefOpen && <MorningBrief key="brief" />}</AnimatePresence>
+          {/* Before the label sheet: a pack in the list opens its label on top. */}
+          <OpenPacksSheet />
           <PrintSheet />
           <LabelDetail />
           <AccountSheet />
           <ProductEditor />
           <StaffEditor />
+          {/* After the product editor: "New category" opens on top of it. */}
+          <CategoryEditor />
+          <ManagerGate />
+          {/* Last: it opens from the account sheet and from Manage. */}
+          <SupportSheet />
         </>
       )}
       <AnimatePresence>
@@ -130,7 +140,18 @@ function Toast() {
           role="status"
         >
           {toast.tone === 'warn' ? <TriangleExclamationPoint size={18} /> : <CircleCheck size={18} />}
-          {toast.text}
+          <span className="toast-t">{toast.text}</span>
+          {toast.action && (
+            <button
+              className="toast-act"
+              onClick={() => {
+                toast.action!.run();
+                useUi.getState().set({ toast: null });
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

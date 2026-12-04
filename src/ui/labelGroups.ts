@@ -12,11 +12,13 @@ export interface ExpiringGroups {
 /**
  * Labels grouped by use-by, built only from the print log.
  * "Passed" only looks back to yesterday, so a long-binned batch doesn't nag forever.
+ * Labels someone has checked off, and packs marked finished, are left out:
+ * they're dealt with.
  */
 export function expiringGroups(labels: LabelRecord[], now: number, tz: string): ExpiringGroups {
   const g: ExpiringGroups = { expired: [], today: [], tomorrow: [], later: [] };
   for (const l of labels) {
-    if (l.status === 'failed') continue;
+    if (l.status === 'failed' || l.resolved || l.finished) continue;
     const s = useByState(l.useBy, now, tz);
     if (s === 'expired') {
       if (calendarDayDiff(l.useBy, now, tz) <= 1) g.expired.push(l);
@@ -28,6 +30,13 @@ export function expiringGroups(labels: LabelRecord[], now: number, tz: string): 
   g.tomorrow.sort(byUseBy);
   g.later.sort(byUseBy);
   return g;
+}
+
+/** Expired labels checked off today, newest first: the record of what was dealt with. */
+export function checkedToday(labels: LabelRecord[], now: number, tz: string): LabelRecord[] {
+  return labels
+    .filter((l) => l.resolved && calendarDayDiff(l.resolved.at, now, tz) === 0)
+    .sort((a, b) => b.resolved!.at - a.resolved!.at);
 }
 
 export function printedToday(labels: LabelRecord[], now: number, tz: string): LabelRecord[] {

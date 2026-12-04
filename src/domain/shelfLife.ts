@@ -74,4 +74,6 @@ export function useByState(useBy: number, now: number, tz: string): UseByState {
   return 'later';
 }
 
-export const STORAGE_ORDER: StorageKind[] = ['chilled', 'frozen', 'defrosted', 'opened'];
+/** Where a product can be kept: Chiller, Frozen, Dry Store. Defrosted is no longer offered. */
+export type KeptIn = Exclude<StorageKind, 'defrosted'>;
+export const STORAGE_ORDER: KeptIn[] = ['chilled', 'frozen', 'opened'];

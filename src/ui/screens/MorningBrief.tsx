@@ -9,7 +9,7 @@ import { useUi } from '../../state/uiStore';
 import { CloseButton, Emblem } from '../components/primitives';
 import { greetingKey, useNow, useT, useWsLabels } from '../hooks';
 import { copies, expiringGroups, printedOn } from '../labelGroups';
-import { LabelRow } from './Today';
+import { CheckOffButton, LabelRow } from './Today';
 
 /**
  * Stage 4 preview: "Good morning, Chef". Built only from the label log,
@@ -118,7 +118,7 @@ export function MorningBrief() {
             </div>
             <div className="list">
               {g.expired.map((l) => (
-                <LabelRow key={l.id} label={l} now={now} onClick={() => open(l.id)} />
+                <LabelRow key={l.id} label={l} now={now} onClick={() => open(l.id)} action={<CheckOffButton label={l} />} />
               ))}
             </div>
           </>
