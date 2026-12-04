@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect } from 'react';
 import { useApp } from './state/appStore';
 import { useMediaQuery } from './ui/hooks';
 import { AppShell } from './ui/shell/AppShell';
@@ -10,7 +10,6 @@ export function App() {
   const wide = useMediaQuery('(min-width: 1060px)');
   const lang = useApp((s) => s.settings.lang);
   const ws = useApp((s) => s.workspace);
-  const height = useWindowHeight();
 
   useEffect(() => {
     document.documentElement.lang = lang === 'tr' ? 'tr' : 'en-GB';
@@ -25,7 +24,7 @@ export function App() {
 
   if (desktop) {
     return (
-      <div className="stage" style={{ '--panel-zoom': Math.min(1, (height - 48) / 800) } as CSSProperties}>
+      <div className="stage">
         <div className="stage-inner">
           <DeviceFrame>
             <AppShell />
@@ -43,13 +42,3 @@ export function App() {
 }
 
 const THEME_COLOR = { kitchen: '#F4F6F1', bar: '#14110E' } as const;
-
-function useWindowHeight(): number {
-  const [h, setH] = useState(() => window.innerHeight);
-  useEffect(() => {
-    const on = () => setH(window.innerHeight);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
-  return h;
-}

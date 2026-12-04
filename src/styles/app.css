@@ -202,7 +202,8 @@ img {
   inset: 0;
   display: grid;
   place-items: center;
-  overflow: hidden;
+  /* Scroll, never clip, if a very small window can't hold the phone. */
+  overflow: hidden auto;
   background:
     radial-gradient(900px 600px at 78% 18%, rgba(134, 214, 92, 0.13), transparent 60%),
     radial-gradient(700px 500px at 12% 88%, rgba(243, 154, 75, 0.11), transparent 60%),
@@ -317,10 +318,20 @@ img {
 
 /* ---------- Presenter panel ---------- */
 
+/* The panel is shrunk to the window's height by PresenterPanel (zoom on
+   .panel-inner); when that would make it too small, the panel scrolls. */
 .panel {
-  width: 380px;
+  max-height: calc(100vh - 40px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
   color: var(--text);
-  zoom: var(--panel-zoom, 1);
+}
+
+.panel-inner {
+  display: flow-root; /* keeps the last paragraph's margin inside the measured height */
+  width: 380px;
 }
 
 .panel-top {
@@ -350,7 +361,7 @@ img {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 20px;
+  margin-top: 16px;
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 12px;
@@ -363,7 +374,7 @@ img {
 }
 
 .panel-title {
-  margin: 10px 0 0;
+  margin: 6px 0 0;
   font-size: 58px;
   line-height: 1;
   font-weight: 800;
@@ -389,7 +400,7 @@ img {
 }
 
 .panel-h {
-  margin: 22px 0 10px;
+  margin: 18px 0 8px;
   font-size: 12px;
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -399,7 +410,7 @@ img {
 
 .panel-steps {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -435,7 +446,7 @@ img {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 0;
+  padding: 4px 0;
   font-size: 15px;
   font-weight: 650;
 }
@@ -469,16 +480,16 @@ img {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 22px;
-  padding: 12px;
+  margin-top: 18px;
+  padding: 10px;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--line);
 }
 
 .panel-qr .qr {
-  width: 92px;
-  height: 92px;
+  width: 80px;
+  height: 80px;
   flex: none;
   padding: 7px;
   border-radius: 14px;
@@ -499,7 +510,7 @@ img {
 }
 
 .panel-note {
-  margin-top: 16px;
+  margin: 12px 0 0;
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--text-3);
@@ -3998,7 +4009,6 @@ button.ws-badge:active {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  margin-top: 10px;
 }
 
 .panel-login {
