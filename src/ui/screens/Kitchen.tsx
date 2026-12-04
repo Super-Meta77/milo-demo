@@ -1,54 +1,55 @@
-import { motion, useAnimationControls } from 'motion/react';
-import { Check, ChevronRight, Delete, Lock, Plus, RotateCcw, Search, X } from 'lucide-react';
+import { Check, ChevronRight, Lock, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { CATEGORIES, CATEGORY_BY_ID } from '../../data/categories';
+import { CATEGORY_BY_ID, categoriesFor } from '../../data/categories';
 import { initialsFor, STAFF_COLORS } from '../../data/demo';
-import { PACKS } from '../../data/packs';
+import { packsFor } from '../../data/packs';
+import { isManager, managerForPin } from '../../domain/access';
 import { ALLERGEN_EMOJI, ALLERGENS, allergenName, containedAllergens } from '../../domain/allergens';
 import { productName } from '../../domain/labels';
-import { shelfLifeShort, STORAGE_ORDER } from '../../domain/shelfLife';
-import type { AllergenId, AllergenState, CategoryId, Lang, Product, ShelfLife, Staff, StorageKind } from '../../domain/types';
+import { convertShelfLife, DURATION_UNITS, shelfLifeShort, STORAGE_ORDER, UNIT_MAX } from '../../domain/shelfLife';
+import type {
+  AllergenId,
+  AllergenState,
+  CategoryId,
+  DateKind,
+  Lang,
+  OpenedKeep,
+  Product,
+  Role,
+  ShelfLife,
+  Staff,
+  StorageKind,
+} from '../../domain/types';
 import { fold } from '../../domain/voice';
 import type { StringKey } from '../../i18n/strings';
 import { LABEL_SIZE_IDS } from '../../printing/labelSizes';
-import { useApp } from '../../state/appStore';
+import { activeStaff, useApp } from '../../state/appStore';
 import { usePrinter } from '../../state/printerStore';
 import { useUi } from '../../state/uiStore';
-import { StorageIcon } from '../components/bits';
-import { Avatar, CloseButton, Segmented, Sheet, Stepper, Switch } from '../components/primitives';
-import { useNow, useSticky, useT, whenText } from '../hooks';
+import { PhotoField, StorageIcon } from '../components/bits';
+import { PinPad } from '../components/PinPad';
+import { Avatar, CloseButton, Segmented, Sheet, Stepper, Switch, Thumb } from '../components/primitives';
+import { useNow, useSticky, useT, useWorkspace, useWsProducts, whenText } from '../hooks';
 import { rememberPrinter } from '../printerPref';
 
 export function Kitchen() {
   const unlocked = useUi((s) => s.managerUnlocked);
-  return unlocked ? <KitchenSettings /> : <PinPad />;
+  const me = useApp(activeStaff);
+  // A manager is already signed in with their own PIN.
+  return unlocked || isManager(me) ? <KitchenSettings /> : <ManagerLock />;
 }
 
-/* ---------- PIN ---------- */
+/* ---------- Manager lock ---------- */
 
-function PinPad() {
+function ManagerLock() {
   const { t } = useT();
-  const pin = useApp((s) => s.settings.managerPin);
-  const [entry, setEntry] = useState('');
-  const [wrong, setWrong] = useState(false);
-  const shake = useAnimationControls();
-
-  const press = (d: string) => {
-    if (entry.length >= 4) return;
-    const next = entry + d;
-    setWrong(false);
-    setEntry(next);
-    if (next.length === 4) {
-      if (next === pin) {
-        setTimeout(() => useUi.getState().set({ managerUnlocked: true }), 120);
-      } else {
-        setWrong(true);
-        void shake.start({ x: [0, -14, 12, -8, 6, 0], transition: { duration: 0.42 } });
-        setTimeout(() => setEntry(''), 420);
-      }
-    }
+  const staff = useApp((s) => s.staff);
+  const demoPin = staff.find((s) => s.role === 'manager')?.pin ?? '';
+  const enter = (pin: string) => {
+    if (!managerForPin(staff, pin)) return false;
+    useUi.getState().set({ managerUnlocked: true });
+    return true;
   };
-
   return (
     <div className="screen">
       <div className="page-head">
@@ -62,26 +63,7 @@ function PinPad() {
           {t('kitchen.locked')}
         </h2>
         <p>{t('kitchen.enterPin')}</p>
-        <motion.div className="pin-dots" animate={shake}>
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={`pin-dot${i < entry.length ? ' on' : ''}`} style={wrong ? { borderColor: 'var(--red)' } : undefined} />
-          ))}
-        </motion.div>
-        <div className={`pin-msg${wrong ? ' bad' : ''}`}>{wrong ? t('kitchen.wrongPin') : t('kitchen.demoPin')}</div>
-        <div className="keypad">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <button key={d} className="key" onClick={() => press(d)}>
-              {d}
-            </button>
-          ))}
-          <span className="key blank" />
-          <button className="key" onClick={() => press('0')}>
-            0
-          </button>
-          <button className="key fn" onClick={() => setEntry(entry.slice(0, -1))} aria-label={t('common.delete')}>
-            <Delete size={26} />
-          </button>
-        </div>
+        <PinPad onEnter={enter} hint={t('kitchen.demoPin', { pin: demoPin })} wrongText={t('kitchen.wrongPin')} />
       </div>
     </div>
   );
@@ -92,10 +74,12 @@ function PinPad() {
 function KitchenSettings() {
   const { t, lang } = useT();
   const settings = useApp((s) => s.settings);
-  const products = useApp((s) => s.products);
+  const ws = useWorkspace();
+  const products = useWsProducts();
   const staff = useApp((s) => s.staff);
   const packs = useApp((s) => s.packs);
   const audit = useApp((s) => s.audit);
+  const me = useApp(activeStaff);
   const updateSettings = useApp((s) => s.updateSettings);
   const setUi = useUi((s) => s.set);
   const now = useNow(60_000);
@@ -113,18 +97,20 @@ function KitchenSettings() {
     if (!window.confirm(t('kitchen.resetConfirm'))) return;
     rememberPrinter(null);
     await usePrinter.getState().disconnect();
+    useUi.getState().resetForSession();
     useApp.getState().reset();
-    useUi.getState().set({ managerUnlocked: false, tab: 'labels', category: 'all', search: '' });
   };
 
   return (
     <div className="screen">
       <div className="page-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 className="h1">{t('kitchen.title')}</h1>
-        <button className="btn btn-secondary btn-sm" onClick={() => setUi({ managerUnlocked: false })}>
-          <Lock size={15} />
-          {t('kitchen.lock')}
-        </button>
+        {!isManager(me) && (
+          <button className="btn btn-secondary btn-sm" onClick={() => setUi({ managerUnlocked: false })}>
+            <Lock size={15} />
+            {t('kitchen.lock')}
+          </button>
+        )}
       </div>
 
       {/* Kitchen */}
@@ -161,7 +147,7 @@ function KitchenSettings() {
           <Segmented
             value={settings.labelSize}
             onChange={(v) => updateSettings({ labelSize: v }, true)}
-            options={LABEL_SIZE_IDS.map((id) => ({ value: id, label: id.replace('x', ' × ') }))}
+            options={LABEL_SIZE_IDS.map((id) => ({ value: id, label: id.replace('x', '×') }))}
           />
         </div>
         <div className="field" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -192,7 +178,7 @@ function KitchenSettings() {
 
       {/* Products */}
       <div className="group-h">
-        {t('kitchen.products')}
+        {t('kitchen.products')} · {t(`ws.${ws}`)}
         <span className="count">{t('kitchen.productsCount', { n: products.length })}</span>
       </div>
       <div style={{ display: 'grid', gap: 10, padding: '0 18px 10px' }}>
@@ -219,7 +205,7 @@ function KitchenSettings() {
       {/* Starter menus */}
       <div className="group-h">{t('kitchen.packs')}</div>
       <div className="list">
-        {PACKS.map((pk) => {
+        {packsFor(ws).map((pk) => {
           const have = packs.includes(pk.id);
           return (
             <div key={pk.id} className="row">
@@ -253,14 +239,17 @@ function KitchenSettings() {
       <div className="list">
         {staff.map((s) => (
           <button key={s.id} className="row" onClick={() => setUi({ staffEditor: { staffId: s.id } })}>
-            <Avatar initials={s.initials} color={s.color} />
+            <Avatar initials={s.initials} color={s.color} photo={s.photo} />
             <span className="row-main">
               <span className="row-title" style={{ display: 'block' }}>
                 {s.name}
               </span>
+              <span className="row-sub" style={{ display: 'block' }}>
+                {s.role === 'manager' ? t('login.bothWs') : t(`role.${s.role}`)} · {s.initials}
+              </span>
             </span>
             <span className="row-end">
-              <span className="tag info">{s.initials}</span>
+              <span className={`tag role-${s.role}`}>{t(`role.${s.role}`)}</span>
               <ChevronRight size={18} />
             </span>
           </button>
@@ -320,9 +309,7 @@ function ProductRow({ product, onClick }: { product: Product; onClick: () => voi
   const contains = containedAllergens(product);
   return (
     <button className="row" onClick={onClick}>
-      <span className="row-emoji" style={{ '--c': cat?.color } as CSSProperties}>
-        {product.emoji}
-      </span>
+      <Thumb emoji={product.emoji} photo={product.photo} color={cat?.color} />
       <span className="row-main">
         <span className="row-title" style={{ display: 'block' }}>
           {productName(product, lang)}
@@ -350,14 +337,19 @@ const EMOJIS = [
   '🍛', '🍚', '🥗', '🥒', '🍅', '🧅', '🧄', '🌶️', '🫑', '🥕', '🥔', '🍆', '🥦', '🍄', '🫘', '🥜',
   '🐟', '🦐', '🦑', '🦪', '🍣', '🥚', '🧀', '🥛', '🧈', '🍳', '🥞', '🍞', '🥖', '🥐', '🫕', '🥣',
   '🍰', '🎂', '🍮', '🍨', '🍪', '🍫', '🍯', '🍋', '🍓', '🍏', '🫒', '🌿', '🧆', '🥟', '🥫', '🧂',
+  '🫙', '🌾', '🍸', '🍹', '🥃', '🍷', '🍺', '☕', '🍵', '🫖', '🧊', '🥤', '🍊', '🍒', '🥭', '🥥',
 ];
 
 interface Draft {
   name: string;
+  trName: string;
   categoryId: CategoryId;
   emoji: string;
+  photo?: string;
   shelfLife: Partial<Record<StorageKind, ShelfLife>>;
   defaultStorage: StorageKind;
+  dateKind: DateKind;
+  openedKeep: OpenedKeep;
   allergens: Partial<Record<AllergenId, AllergenState>>;
   aliases: string[];
 }
@@ -366,6 +358,7 @@ const DEFAULT_SHELF: Record<StorageKind, ShelfLife> = {
   chilled: { amount: 2, unit: 'days' },
   frozen: { amount: 29, unit: 'days' },
   defrosted: { amount: 24, unit: 'hours' },
+  opened: { amount: 3, unit: 'months' },
 };
 
 export function ProductEditor() {
@@ -381,24 +374,34 @@ export function ProductEditor() {
 
 function ProductEditorBody({ productId, onClose }: { productId: string | null; onClose: () => void }) {
   const { t, lang } = useT();
+  const ws = useWorkspace();
   const existing = useApp((s) => s.products.find((p) => p.id === productId));
+  const department = existing?.department ?? ws;
+  const cats = categoriesFor(department);
   const [d, setD] = useState<Draft>(() =>
     existing
       ? {
-          name: productName(existing, lang),
+          name: existing.names?.en ?? existing.name,
+          trName: existing.names?.tr ?? '',
           categoryId: existing.categoryId,
           emoji: existing.emoji,
+          photo: existing.photo,
           shelfLife: { ...existing.shelfLife },
           defaultStorage: existing.defaultStorage,
+          dateKind: existing.dateKind ?? 'useBy',
+          openedKeep: existing.openedKeep ?? 'chilled',
           allergens: { ...existing.allergens },
           aliases: [...existing.aliases],
         }
       : {
           name: '',
-          categoryId: 'prep',
-          emoji: '🥗',
+          trName: '',
+          categoryId: cats[0].id,
+          emoji: department === 'bar' ? '🍸' : '🥗',
           shelfLife: { chilled: DEFAULT_SHELF.chilled },
           defaultStorage: 'chilled',
+          dateKind: 'useBy',
+          openedKeep: 'chilled',
           allergens: {},
           aliases: [],
         },
@@ -435,19 +438,24 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
     setTried(true);
     if (error) return;
     const name = d.name.trim();
+    const tr = d.trName.trim();
     const product: Product = {
       ...(existing ?? { id: `p-${Date.now().toString(36)}` }),
-      name: !existing || lang === 'en' ? name : existing.name,
-      names: { ...(existing?.names ?? {}), [lang]: name },
+      department,
+      name,
+      names: { en: name, ...(tr ? { tr } : {}) },
       categoryId: d.categoryId,
       emoji: d.emoji,
+      photo: d.photo,
       shelfLife: d.shelfLife,
       defaultStorage: d.defaultStorage,
+      dateKind: d.dateKind,
+      openedKeep: d.shelfLife.opened ? d.openedKeep : undefined,
       allergens: d.allergens,
       aliases: d.aliases,
     };
     useApp.getState().saveProduct(product);
-    useUi.getState().showToast(`${d.emoji} ${name}`, 'ok');
+    useUi.getState().showToast(`${d.emoji} ${productName(product, lang)}`, 'ok');
     onClose();
   };
 
@@ -456,6 +464,8 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
     useApp.getState().deleteProduct(existing.id);
     onClose();
   };
+
+  const color = CATEGORY_BY_ID[d.categoryId]?.color;
 
   return (
     <>
@@ -467,26 +477,38 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
       </div>
       <div className="sheet-body">
         <div className="field" style={{ marginTop: 4 }}>
-          <label htmlFor="p-name">{t('editor.name')}</label>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <span className="row-emoji" style={{ width: 52, height: 52, fontSize: 28, '--c': CATEGORY_BY_ID[d.categoryId].color } as CSSProperties}>
-              {d.emoji}
-            </span>
-            <input
-              id="p-name"
-              className="input"
-              value={d.name}
-              placeholder={t('editor.namePlaceholder')}
-              onChange={(e) => patch({ name: e.target.value })}
-              autoComplete="off"
-            />
+          <span className="lbl">{t('editor.photo')}</span>
+          <PhotoField
+            photo={d.photo}
+            onChange={(photo) => patch({ photo })}
+            hint={t('editor.photoHint')}
+            preview={<Thumb className="ps-emoji" emoji={d.emoji} photo={d.photo} color={color} style={{ width: 64, height: 64, fontSize: 34 }} />}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="p-name">{t('editor.labelName')}</label>
+          <input
+            id="p-name"
+            className="input"
+            value={d.name}
+            placeholder={t('editor.namePlaceholder')}
+            onChange={(e) => patch({ name: e.target.value })}
+            autoComplete="off"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="p-tr">{t('editor.trName')}</label>
+          <input id="p-tr" className="input" value={d.trName} onChange={(e) => patch({ trName: e.target.value })} autoComplete="off" lang="tr" />
+          <div className="hint" style={{ marginTop: 6 }}>
+            {t('editor.trNameHint')}
           </div>
         </div>
 
         <div className="field">
           <span className="lbl">{t('editor.category')}</span>
           <div className="chips" style={{ padding: 0, flexWrap: 'wrap' }}>
-            {CATEGORIES.map((c) => (
+            {cats.map((c) => (
               <button key={c.id} className={`chip${d.categoryId === c.id ? ' active' : ''}`} onClick={() => patch({ categoryId: c.id })}>
                 <span className="e">{c.emoji}</span>
                 {c.names[lang]}
@@ -503,6 +525,21 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
                 {e}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <span className="lbl">{t('editor.dateKind')}</span>
+          <Segmented<DateKind>
+            value={d.dateKind}
+            onChange={(dateKind) => patch({ dateKind })}
+            options={[
+              { value: 'useBy', label: t('editor.useBy') },
+              { value: 'bestBefore', label: t('editor.bestBefore') },
+            ]}
+          />
+          <div className="hint" style={{ marginTop: 6 }}>
+            {t('editor.dateKindHint')}
           </div>
         </div>
 
@@ -531,16 +568,26 @@ function ProductEditorBody({ productId, onClose }: { productId: string | null; o
                   )}
                   {s && (
                     <div className="shelf-ctrl">
-                      <Stepper small value={s.amount} min={1} max={s.unit === 'days' ? 90 : 72} onChange={(v) => setShelf(k, { ...s, amount: v })} />
+                      <Stepper small value={s.amount} min={1} max={UNIT_MAX[s.unit]} onChange={(v) => setShelf(k, { ...s, amount: v })} />
                       <Segmented
                         value={s.unit}
-                        onChange={(u) =>
-                          u !== s.unit &&
-                          setShelf(k, { amount: u === 'hours' ? Math.min(72, s.amount * 24) : Math.max(1, Math.round(s.amount / 24)), unit: u })
-                        }
+                        onChange={(u) => u !== s.unit && setShelf(k, convertShelfLife(s, u))}
+                        options={DURATION_UNITS.map((u) => ({ value: u, label: t(`unit.${u}`) }))}
+                        style={{ flex: 1 }}
+                      />
+                    </div>
+                  )}
+                  {s && k === 'opened' && (
+                    <div className="shelf-ctrl">
+                      <span className="faint" style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        {t('editor.keep')}
+                      </span>
+                      <Segmented<OpenedKeep>
+                        value={d.openedKeep}
+                        onChange={(openedKeep) => patch({ openedKeep })}
                         options={[
-                          { value: 'days', label: t('common.days') },
-                          { value: 'hours', label: t('common.hours') },
+                          { value: 'chilled', label: t('keep.chilled') },
+                          { value: 'ambient', label: t('keep.ambient') },
                         ]}
                         style={{ flex: 1 }}
                       />
@@ -643,7 +690,7 @@ export function StaffEditor() {
   const sticky = useSticky(ed);
   const close = () => useUi.getState().set({ staffEditor: null });
   return (
-    <Sheet open={!!ed} onClose={close} label="Team member">
+    <Sheet open={!!ed} onClose={close} full label="Team member">
       {sticky && <StaffEditorBody key={sticky.staffId ?? 'new'} staffId={sticky.staffId} onClose={close} />}
     </Sheet>
   );
@@ -651,29 +698,45 @@ export function StaffEditor() {
 
 function StaffEditorBody({ staffId, onClose }: { staffId: string | null; onClose: () => void }) {
   const { t } = useT();
+  const ws = useWorkspace();
   const existing = useApp((s) => s.staff.find((x) => x.id === staffId));
   const count = useApp((s) => s.staff.length);
+  const managers = useApp((s) => s.staff.filter((x) => x.role === 'manager').length);
+  const meId = useApp((s) => s.activeStaffId);
   const [name, setName] = useState(existing?.name ?? '');
   const [initials, setInitials] = useState(existing?.initials ?? '');
   const [auto, setAuto] = useState(!existing);
   const [color, setColor] = useState(existing?.color ?? STAFF_COLORS[count % STAFF_COLORS.length]);
+  const [role, setRole] = useState<Role>(existing?.role ?? ws);
+  const [pin, setPin] = useState(existing?.pin ?? '');
+  const [photo, setPhoto] = useState(existing?.photo);
+  const [tried, setTried] = useState(false);
   const ini = auto ? initialsFor(name) : initials;
-  const ok = name.trim().length > 0 && ini.trim().length > 0;
+  const pinOk = /^\d{4}$/.test(pin);
+  const ok = name.trim().length > 0 && ini.trim().length > 0 && pinOk;
+  const isMe = existing?.id === meId;
+  // Someone must always be able to open Manage: the last manager stays a manager.
+  const lastManager = existing?.role === 'manager' && managers <= 1;
+  const keepManager = lastManager || (isMe && existing?.role === 'manager');
 
   const save = () => {
+    setTried(true);
     if (!ok) return;
     const s: Staff = {
       id: existing?.id ?? `st-${Date.now().toString(36)}`,
       name: name.trim(),
       initials: ini.trim().toLocaleUpperCase('tr-TR').slice(0, 3),
       color,
+      role: keepManager ? 'manager' : role,
+      pin,
+      photo,
     };
     useApp.getState().saveStaff(s);
     onClose();
   };
 
   const remove = () => {
-    if (!existing || !window.confirm(t('staffEditor.deleteConfirm', { name: existing.name }))) return;
+    if (!existing || isMe || lastManager || !window.confirm(t('staffEditor.deleteConfirm', { name: existing.name }))) return;
     useApp.getState().deleteStaff(existing.id);
     onClose();
   };
@@ -681,7 +744,7 @@ function StaffEditorBody({ staffId, onClose }: { staffId: string | null; onClose
   return (
     <>
       <div className="sheet-head">
-        <Avatar initials={ini || '?'} color={color} size="lg" />
+        <Avatar initials={ini || '?'} color={color} photo={photo} size="lg" />
         <div className="title">
           <h2 className="h2">{existing ? t('staffEditor.edit') : t('staffEditor.new')}</h2>
         </div>
@@ -692,18 +755,61 @@ function StaffEditorBody({ staffId, onClose }: { staffId: string | null; onClose
           <label htmlFor="s-name">{t('staffEditor.name')}</label>
           <input id="s-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         </div>
+        <div className="field" style={{ display: 'flex', gap: 12 }}>
+          <div>
+            <label htmlFor="s-ini" className="lbl-inline">
+              {t('staffEditor.initials')}
+            </label>
+            <input
+              id="s-ini"
+              className="input"
+              value={ini}
+              maxLength={3}
+              onChange={(e) => {
+                setAuto(false);
+                setInitials(e.target.value);
+              }}
+              style={{ width: 110, textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.06em' }}
+            />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label htmlFor="s-pin" className="lbl-inline">
+              {t('staffEditor.pin')}
+            </label>
+            <input
+              id="s-pin"
+              className="input"
+              value={pin}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={4}
+              autoComplete="off"
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              style={{ fontWeight: 800, letterSpacing: '0.3em', borderColor: tried && !pinOk ? 'var(--red)' : undefined }}
+            />
+          </div>
+        </div>
+        {tried && !pinOk && <div className="form-error" style={{ textAlign: 'left', marginTop: 6 }}>{t('staffEditor.pinError')}</div>}
         <div className="field">
-          <label htmlFor="s-ini">{t('staffEditor.initials')}</label>
-          <input
-            id="s-ini"
-            className="input"
-            value={ini}
-            maxLength={3}
-            onChange={(e) => {
-              setAuto(false);
-              setInitials(e.target.value);
-            }}
-            style={{ width: 120, textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.06em' }}
+          <span className="lbl">{t('staffEditor.role')}</span>
+          <Segmented<Role>
+            value={keepManager ? 'manager' : role}
+            onChange={(r) => !keepManager && setRole(r)}
+            options={(['kitchen', 'bar', 'manager'] as const).map((r) => ({ value: r, label: t(`role.${r}`) }))}
+          />
+          <div className="hint" style={{ marginTop: 6 }}>
+            {keepManager
+              ? t('staffEditor.keepManager')
+              : `${role === 'manager' ? t('login.bothWs') : t(`ws.${role}`)} · ${t('account.accessNote')}`}
+          </div>
+        </div>
+        <div className="field">
+          <span className="lbl">{t('editor.photo')}</span>
+          <PhotoField
+            photo={photo}
+            onChange={setPhoto}
+            hint={t('staffEditor.photoHint')}
+            preview={<Avatar initials={ini || '?'} color={color} photo={photo} size="lg" />}
           />
         </div>
         <div className="field">
@@ -722,12 +828,12 @@ function StaffEditorBody({ staffId, onClose }: { staffId: string | null; onClose
       </div>
       <div className="sheet-footer">
         <div style={{ display: 'flex', gap: 8 }}>
-          {existing && (
+          {existing && !isMe && !lastManager && (
             <button className="btn btn-danger" onClick={remove}>
               {t('common.delete')}
             </button>
           )}
-          <button className="btn btn-primary" style={{ flex: 1 }} disabled={!ok} onClick={save}>
+          <button className="btn btn-primary" style={{ flex: 1 }} onClick={save}>
             {t('common.save')}
           </button>
         </div>

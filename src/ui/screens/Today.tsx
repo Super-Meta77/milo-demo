@@ -1,36 +1,77 @@
-import { ChevronRight, Printer, Sparkles, TriangleExclamationPoint } from 'lucide-react';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { motion } from 'motion/react';
+import {
+  CalendarClock,
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  Layers,
+  Printer,
+  Sparkles,
+  Tag,
+  Thermometer,
+  TriangleExclamationPoint,
+  X,
+} from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CATEGORY_BY_ID } from '../../data/categories';
+import { firstName } from '../../data/demo';
 import { dayMonthLong, weekdayLong } from '../../domain/format';
-import { labelName } from '../../domain/labels';
+import { labelName, labelView } from '../../domain/labels';
 import type { LabelRecord } from '../../domain/types';
-import { useApp } from '../../state/appStore';
+import { LABEL_SIZES } from '../../printing/labelSizes';
+import { checkLabelFit } from '../../printing/renderLabel';
+import { activeStaff, useApp } from '../../state/appStore';
 import { usePrinter } from '../../state/printerStore';
-import { useUi } from '../../state/uiStore';
+import { useUi, type TodayFilter } from '../../state/uiStore';
+import { AllergenFitNotice } from '../components/AllergenFitNotice';
 import { StorageIcon } from '../components/bits';
 import { LabelPreview } from '../components/LabelPreview';
-import { CloseButton, Emblem, Segmented, Sheet, Stepper } from '../components/primitives';
-import { greetingKey, useByText, useNow, useSticky, useT, whenText } from '../hooks';
-import { copies, expiringGroups, printedToday } from '../labelGroups';
+import { CloseButton, Emblem, Sheet, Stepper, Thumb } from '../components/primitives';
+import { greetingKey, useByText, useFontsReady, useNow, useProductPhoto, useSticky, useT, useWsLabels, whenText } from '../hooks';
+import { copies, expiringGroups, printedToday, riskFrom, type RiskLevel } from '../labelGroups';
 import { PrintingView } from './PrintSheet';
 
-type Filter = 'expiring' | 'printed';
+type SectionKey = 'expired' | 'today' | 'tomorrow' | 'later' | 'labelled';
+
+const SECTION_ICON: Record<SectionKey, ReactNode> = {
+  expired: <TriangleExclamationPoint size={16} strokeWidth={2.5} />,
+  today: <Clock size={16} strokeWidth={2.5} />,
+  tomorrow: <CalendarClock size={16} strokeWidth={2.5} />,
+  later: <CalendarDays size={16} strokeWidth={2.5} />,
+  labelled: <Tag size={16} strokeWidth={2.5} />,
+};
 
 export function Today() {
   const { t, lang } = useT();
-  const labels = useApp((s) => s.labels);
+  const labels = useWsLabels();
   const tz = useApp((s) => s.settings.timeZone);
+  const me = useApp(activeStaff);
   const now = useNow(30_000);
-  const [filter, setFilter] = useState<Filter>('expiring');
+  const filter = useUi((s) => s.todayFilter);
+  const setFilter = (f: TodayFilter) => useUi.getState().set({ todayFilter: filter === f ? 'all' : f });
   const groups = useMemo(() => expiringGroups(labels, now, tz), [labels, now, tz]);
   const printed = useMemo(() => printedToday(labels, now, tz), [labels, now, tz]);
+  const risk = useMemo(() => riskFrom(groups), [groups]);
   const open = (id: string) => useUi.getState().set({ labelDetailId: id });
 
-  const sections: { key: string; cls: string; title: string; list: LabelRecord[] }[] = [
-    { key: 'expired', cls: 'expired', title: t('today.expired'), list: groups.expired },
-    { key: 'today', cls: 'today', title: t('today.expiresToday'), list: groups.today },
-    { key: 'tomorrow', cls: 'tomorrow', title: t('today.expiresTomorrow'), list: groups.tomorrow },
-    { key: 'later', cls: '', title: t('today.later'), list: groups.later },
+  const all: { key: SectionKey; title: string; list: LabelRecord[] }[] = [
+    { key: 'expired', title: t('today.h.expired'), list: groups.expired },
+    { key: 'today', title: t('today.h.today'), list: groups.today },
+    { key: 'tomorrow', title: t('today.h.tomorrow'), list: groups.tomorrow },
+    { key: 'later', title: t('today.h.later'), list: groups.later },
+  ];
+  const sections =
+    filter === 'all'
+      ? all.filter((s) => s.list.length)
+      : filter === 'printed'
+        ? [{ key: 'labelled' as const, title: t('today.h.labelled'), list: printed }]
+        : all.filter((s) => s.key === filter);
+
+  const tiles: { f: TodayFilter; cls: string; n: number; label: string; icon: ReactNode }[] = [
+    { f: 'expired', cls: 'red', n: copies(groups.expired), label: t('today.tile.expired'), icon: SECTION_ICON.expired },
+    { f: 'today', cls: 'orange', n: copies(groups.today), label: t('today.tile.today'), icon: SECTION_ICON.today },
+    { f: 'tomorrow', cls: 'yellow', n: copies(groups.tomorrow), label: t('today.tile.tomorrow'), icon: SECTION_ICON.tomorrow },
+    { f: 'printed', cls: 'green', n: copies(printed), label: t('today.tile.labelled'), icon: SECTION_ICON.labelled },
   ];
 
   return (
@@ -42,6 +83,59 @@ export function Today() {
         </div>
       </div>
 
+      <RiskThermometer level={risk.level} score={risk.score} n={risk.level === 'high' ? copies(groups.expired) : copies(groups.today)} />
+
+      <div className="risk-tiles" role="tablist">
+        {tiles.map((x) => (
+          <motion.button
+            key={x.f}
+            role="tab"
+            aria-selected={filter === x.f}
+            className={`risk-tile ${x.cls}${filter === x.f ? ' active' : ''}${filter !== 'all' && filter !== x.f ? ' dim' : ''}`}
+            onClick={() => setFilter(x.f)}
+            whileTap={{ scale: 0.94 }}
+          >
+            <span className="rt-ic">{x.icon}</span>
+            <span className="rt-n">{x.n}</span>
+            <span className="rt-l">{x.label}</span>
+          </motion.button>
+        ))}
+      </div>
+
+      {filter !== 'all' && (
+        <div style={{ padding: '12px 18px 0' }}>
+          <button className="chip" onClick={() => useUi.getState().set({ todayFilter: 'all' })}>
+            <X size={15} />
+            {t('today.showAll')}
+          </button>
+        </div>
+      )}
+
+      {sections.some((s) => s.list.length) ? (
+        sections.map((s) => (
+          <section key={s.key}>
+            <div className={`risk-h ${s.key}`}>
+              <span className="ic">{SECTION_ICON[s.key]}</span>
+              {s.title}
+              <span className="count">{copies(s.list)}</span>
+            </div>
+            {s.list.length ? (
+              <div className="list">
+                {s.list.map((l) => (
+                  <LabelRow key={l.id} label={l} now={now} showPrintedAt={s.key === 'labelled'} onClick={() => open(l.id)} />
+                ))}
+              </div>
+            ) : (
+              <div className="card faint" style={{ textAlign: 'center', fontWeight: 650 }}>
+                {t('today.emptyFilter')}
+              </div>
+            )}
+          </section>
+        ))
+      ) : (
+        <Empty filtered={filter !== 'all'} />
+      )}
+
       <button className="brief-card" onClick={() => useUi.getState().set({ briefOpen: true })}>
         <Emblem />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -49,88 +143,58 @@ export function Today() {
             <Sparkles size={11} />
             {t('brief.badge')}
           </span>
-          <div className="t">{t('brief.title', { greeting: t(greetingKey(now, tz)) })}</div>
-          <div className="b">
-            {groups.today.length
-              ? t('brief.cardBody', { n: copies(groups.today) })
-              : t('brief.cardBodyNone')}
-          </div>
+          <div className="t">{t('brief.title', { greeting: t(greetingKey(now, tz)), name: me ? firstName(me.name) : '' })}</div>
+          <div className="b">{groups.today.length ? t('brief.cardBody', { n: copies(groups.today) }) : t('brief.cardBodyNone')}</div>
         </div>
         <ChevronRight size={20} color="var(--text-3)" />
       </button>
-
-      <div className="stats">
-        <div className="stat amber">
-          <div className="n">{copies(groups.today)}</div>
-          <div className="l">{t('today.stat.today')}</div>
-        </div>
-        <div className="stat blue">
-          <div className="n">{copies(groups.tomorrow)}</div>
-          <div className="l">{t('today.stat.tomorrow')}</div>
-        </div>
-        <div className="stat">
-          <div className="n">{copies(printed)}</div>
-          <div className="l">{t('today.stat.printed')}</div>
-        </div>
-      </div>
-
-      <div style={{ padding: '16px 18px 0' }}>
-        <Segmented<Filter>
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'expiring', label: t('today.filter.expiring') },
-            { value: 'printed', label: t('today.filter.printed') },
-          ]}
-        />
-      </div>
-
-      {filter === 'expiring' ? (
-        sections.some((s) => s.list.length) ? (
-          sections
-            .filter((s) => s.list.length)
-            .map((s) => (
-              <section key={s.key}>
-                <div className={`group-h ${s.cls}`}>
-                  {s.key === 'expired' && <TriangleExclamationPoint size={14} />}
-                  {s.title}
-                  <span className="count">{copies(s.list)}</span>
-                </div>
-                <div className="list">
-                  {s.list.map((l) => (
-                    <LabelRow key={l.id} label={l} now={now} onClick={() => open(l.id)} />
-                  ))}
-                </div>
-              </section>
-            ))
-        ) : (
-          <Empty />
-        )
-      ) : printed.length ? (
-        <>
-          <div className="group-h">
-            {t('today.printed')}
-            <span className="count">{copies(printed)}</span>
-          </div>
-          <div className="list">
-            {printed.map((l) => (
-              <LabelRow key={l.id} label={l} now={now} showPrintedAt onClick={() => open(l.id)} />
-            ))}
-          </div>
-        </>
-      ) : (
-        <Empty />
-      )}
     </div>
   );
 }
 
-function Empty() {
+/** The client's thermometer: one glance tells the shift how risky the fridge is. */
+function RiskThermometer({ level, score, n }: { level: RiskLevel; score: number; n: number }) {
+  const { t } = useT();
+  const body = level === 'high' ? t('risk.highBody', { n }) : level === 'medium' ? t('risk.mediumBody', { n }) : t('risk.lowBody');
+  return (
+    <div className={`thermo-card ${level}`}>
+      <div className="thermo-top">
+        <span className="thermo-ic">
+          <Thermometer size={18} strokeWidth={2.5} />
+        </span>
+        <span className="thermo-title">{t('risk.title')}</span>
+        <span className={`risk-pill ${level}`}>{t(`risk.${level}`)}</span>
+      </div>
+      <div className="thermo" aria-label={`${t('risk.title')}: ${t(`risk.${level}`)}`} role="meter" aria-valuenow={Math.round(score * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <span className="thermo-bulb" />
+        <span className="thermo-tube">
+          <span className="thermo-scale" />
+          <motion.span
+            className="thermo-cover"
+            initial={{ width: '100%' }}
+            animate={{ width: `${(1 - score) * 100}%` }}
+            transition={{ duration: 1, ease: [0.2, 0.7, 0.2, 1], delay: 0.1 }}
+          />
+          <i style={{ left: '33.3%' }} />
+          <i style={{ left: '66.6%' }} />
+        </span>
+      </div>
+      <div className="thermo-legend">
+        <span>{t('risk.low')}</span>
+        <span>{t('risk.medium')}</span>
+        <span>{t('risk.high')}</span>
+      </div>
+      <div className="thermo-body">{body}</div>
+    </div>
+  );
+}
+
+function Empty({ filtered }: { filtered: boolean }) {
   const { t } = useT();
   return (
     <div className="empty">
       <span className="big">🏷️</span>
-      <div>{t('today.empty')}</div>
+      <div>{filtered ? t('today.emptyFilter') : t('today.empty')}</div>
     </div>
   );
 }
@@ -157,14 +221,13 @@ export function LabelRow({
 }) {
   const { t, lang } = useT();
   const tz = useApp((s) => s.settings.timeZone);
+  const photo = useProductPhoto(label.productId);
   const ub = useByText(label.useBy, now, lang, tz);
   const cat = CATEGORY_BY_ID[label.categoryId];
   const first = showPrintedAt ? whenText(label.createdAt, now, lang, tz).split(' ').slice(-1)[0] : `#${label.id}`;
   return (
     <button className="row" onClick={onClick}>
-      <span className="row-emoji" style={{ '--c': cat?.color } as CSSProperties}>
-        {label.emoji}
-      </span>
+      <Thumb emoji={label.emoji} photo={photo} color={cat?.color} />
       <span className="row-main">
         <span className="row-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{labelName(label, lang)}</span>
@@ -176,6 +239,12 @@ export function LabelRow({
           <StorageIcon kind={label.storage} size={12} />
           <span style={{ opacity: 0.5 }}>·</span>
           {t('today.by', { who: label.staffInitials })}
+          {label.mixFrom?.length ? (
+            <span className="tag info">
+              <Layers size={10} />
+              {t('today.mix')}
+            </span>
+          ) : null}
           <StatusTag label={label} />
         </span>
       </span>
@@ -204,9 +273,17 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
   const label = useApp((s) => s.labels.find((l) => l.id === id));
   const staff = useApp((s) => s.staff);
   const tz = useApp((s) => s.settings.timeZone);
+  const sizeId = useApp((s) => s.settings.labelSize);
+  const photo = useProductPhoto(label?.productId ?? '');
+  const fontsReady = useFontsReady();
   const now = useNow(15_000);
   const [n, setN] = useState(1);
   const [jobId, setJobId] = useState<string | null>(null);
+
+  const fit = useMemo(
+    () => (label && fontsReady ? checkLabelFit(labelView(label, tz, { reprint: true }), LABEL_SIZES[sizeId]) : null),
+    [label, tz, sizeId, fontsReady],
+  );
 
   if (!label) return null;
   if (jobId) return <PrintingView jobId={jobId} record={label} copies={n} reprint onClose={onClose} />;
@@ -215,13 +292,13 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
   const expired = label.useBy <= now;
   const who = staff.find((s) => s.id === label.staffId)?.name ?? label.staffInitials;
   const reprintCopies = label.reprints.reduce((a, r) => a + r.copies, 0);
+  const opened = label.storage === 'opened';
+  const cut = fit && !fit.ok;
 
   return (
     <>
       <div className="sheet-head">
-        <span className="ps-emoji" style={{ '--c': cat?.color } as CSSProperties}>
-          {label.emoji}
-        </span>
+        <Thumb className="ps-emoji" emoji={label.emoji} photo={photo} color={cat?.color} />
         <div className="title">
           <div className="ps-name">{labelName(label, lang)}</div>
           <div className="ps-sub">{t('detail.title', { id: label.id })}</div>
@@ -234,11 +311,11 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
         <div className="facts">
           <div className="fact">
-            <div className="l">{t('detail.prepped')}</div>
+            <div className="l">{opened ? t('detail.opened') : t('detail.prepped')}</div>
             <div className="v">{whenText(label.preppedAt, now, lang, tz)}</div>
           </div>
           <div className="fact">
-            <div className="l">{t('detail.useBy')}</div>
+            <div className="l">{label.dateKind === 'bestBefore' ? t('detail.bestBefore') : t('detail.useBy')}</div>
             <div className="v" style={{ color: expired ? 'var(--red)' : undefined }}>
               {whenText(label.useBy, now, lang, tz)}
             </div>
@@ -251,7 +328,7 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
             <div className="l">{t('detail.storage')}</div>
             <div className="v" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <StorageIcon kind={label.storage} />
-              {t(`storage.${label.storage}`)}
+              {opened ? t(`keep.${label.openedKeep ?? 'chilled'}`) : t(`storage.${label.storage}`)}
             </div>
           </div>
           <div className="fact">
@@ -262,12 +339,51 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
             <div className="l">{t('detail.reprints')}</div>
             <div className="v">{reprintCopies ? `×${reprintCopies}` : '—'}</div>
           </div>
+          {label.packDate && (
+            <div className="fact" style={{ gridColumn: '1 / -1' }}>
+              <div className="l">{t('detail.packDate')}</div>
+              <div className="v">{whenText(label.packDate, now, lang, tz)}</div>
+            </div>
+          )}
         </div>
+
+        {label.mixFrom?.length ? (
+          <>
+            <div className="mini-h">
+              <Layers size={14} />
+              {t('detail.madeFrom')}
+            </div>
+            <div className="list" style={{ margin: 0 }}>
+              {label.mixFrom.map((part) => (
+                <button
+                  key={part.id}
+                  className="row"
+                  style={{ minHeight: 50 }}
+                  onClick={() => useApp.getState().labels.some((l) => l.id === part.id) && useUi.getState().set({ labelDetailId: part.id })}
+                >
+                  <span style={{ fontSize: 20 }}>{part.emoji}</span>
+                  <span className="row-main">
+                    <span className="row-title" style={{ display: 'block', fontSize: 14 }}>
+                      {part.productName}
+                    </span>
+                    <span className="row-sub">#{part.id}</span>
+                  </span>
+                  <span className="row-end" style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    {whenText(part.useBy, now, lang, tz)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+
         {expired ? (
           <div className="notice bad" style={{ marginTop: 14 }}>
             <TriangleExclamationPoint size={20} />
             <span>{t('detail.expiredNote')}</span>
           </div>
+        ) : cut ? (
+          <AllergenFitNotice record={label} reprint />
         ) : (
           <div className="notice info" style={{ marginTop: 14 }}>
             <Printer size={20} />
@@ -280,7 +396,7 @@ function LabelDetailBody({ id, onClose }: { id: string; onClose: () => void }) {
           <Stepper value={n} onChange={setN} max={10} small label={t('print.quantity')} />
           <button
             className="btn btn-primary btn-lg"
-            disabled={expired}
+            disabled={expired || !!cut}
             onClick={() => setJobId(usePrinter.getState().submit(label.id, n, 'reprint'))}
           >
             <Printer size={20} strokeWidth={2.4} />

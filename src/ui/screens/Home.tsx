@@ -1,20 +1,30 @@
-import { Search, X } from 'lucide-react';
-import { useMemo } from 'react';
-import { CATEGORIES } from '../../data/categories';
+import { motion } from 'motion/react';
+import { ChevronLeft, Globe, LayoutGrid, Mic, Search, X } from 'lucide-react';
+import { useMemo, type CSSProperties } from 'react';
+import { CATEGORY_BY_ID, categoriesFor } from '../../data/categories';
+import { firstName } from '../../data/demo';
+import { isManager } from '../../domain/access';
+import { dayMonthLong, weekdayLong } from '../../domain/format';
 import { productName } from '../../domain/labels';
+import type { Department, Lang } from '../../domain/types';
 import { fold } from '../../domain/voice';
 import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
-import { PrinterPill, ProductTile } from '../components/bits';
+import { PrinterPill, ProductTile, WorkspaceBadge } from '../components/bits';
 import { Avatar, Emblem } from '../components/primitives';
-import { dayMonthLong, weekdayLong } from '../../domain/format';
-import { greetingKey, useNow, useT } from '../hooks';
+import { greetingKey, useNow, useT, useWorkspace, useWsProducts } from '../hooks';
+import { switchWorkspace } from './StaffPicker';
+
+const EXAMPLE: Record<Department, Record<Lang, string>> = {
+  kitchen: { en: 'Hummus, two', tr: 'İki humus' },
+  bar: { en: 'Oat milk, opened', tr: 'Yulaf sütü açıldı' },
+};
 
 export function Home() {
   const { t, lang } = useT();
-  const products = useApp((s) => s.products);
+  const ws = useWorkspace();
+  const products = useWsProducts();
   const usage = useApp((s) => s.usage);
-  const kitchen = useApp((s) => s.settings.kitchenName);
   const tz = useApp((s) => s.settings.timeZone);
   const me = useApp(activeStaff);
   const category = useUi((s) => s.category);
@@ -23,8 +33,12 @@ export function Home() {
   const now = useNow(60_000);
 
   const open = (productId: string) => setUi({ printSheet: { productId } });
+  const other: Department = ws === 'kitchen' ? 'bar' : 'kitchen';
 
-  const usedCats = useMemo(() => CATEGORIES.filter((c) => products.some((p) => p.categoryId === c.id)), [products]);
+  const cats = useMemo(
+    () => categoriesFor(ws).map((c) => ({ ...c, count: products.filter((p) => p.categoryId === c.id).length })),
+    [ws, products],
+  );
 
   const mostUsed = useMemo(
     () =>
@@ -47,102 +61,183 @@ export function Home() {
     return list.sort((a, b) => productName(a, lang).localeCompare(productName(b, lang), lang));
   }, [products, search, category, lang]);
 
-  const firstName = me?.name.replace(/^Chef\s+/i, '').split(' ')[0];
+  const cat = category && category !== 'all' ? CATEGORY_BY_ID[category] : null;
 
   return (
     <div className="screen">
       <div className="topbar">
         <Emblem />
-        <div className="topbar-title">
-          <div className="k">{kitchen}</div>
-          <div className="d">
-            {weekdayLong(now, lang, tz)} {dayMonthLong(now, lang, tz)}
-          </div>
-        </div>
+        <WorkspaceBadge ws={ws} canSwitch={isManager(me)} onSwitch={() => switchWorkspace(other, t, t(`ws.${other}`))} />
+        <span style={{ flex: 1 }} />
         <PrinterPill onClick={() => useUi.getState().setTab('printer')} />
         {me && (
-          <button className="me-btn" onClick={() => setUi({ staffPickerOpen: true })} aria-label={t('staff.switch')}>
-            <Avatar initials={me.initials} color={me.color} size="sm" />
+          <button className="me-btn" onClick={() => setUi({ accountOpen: true })} aria-label={t('account.title')}>
+            <Avatar initials={me.initials} color={me.color} photo={me.photo} size="sm" />
           </button>
         )}
       </div>
 
-      <h1 className="greet">
-        {t(greetingKey(now, tz))}
-        {firstName ? `, ${firstName}` : ''}
-      </h1>
-
-      <label className="search">
-        <Search size={19} />
-        <input
-          value={search}
-          onChange={(e) => setUi({ search: e.target.value })}
-          placeholder={t('home.search', { n: products.length })}
-          enterKeyHint="search"
-          autoComplete="off"
-        />
-        {search && (
-          <button onClick={() => setUi({ search: '' })} aria-label={t('common.close')} style={{ display: 'grid' }}>
-            <X size={18} />
-          </button>
-        )}
-      </label>
-
-      {!search && (
-        <div className="chips" role="tablist">
-          <button className={`chip${category === 'all' ? ' active' : ''}`} onClick={() => setUi({ category: 'all' })}>
-            {t('home.all')}
-          </button>
-          {usedCats.map((c) => (
-            <button
-              key={c.id}
-              className={`chip${category === c.id ? ' active' : ''}`}
-              onClick={() => setUi({ category: c.id })}
-            >
-              <span className="e">{c.emoji}</span>
-              {c.names[lang]}
-            </button>
-          ))}
+      <div className="greet-wrap">
+        <h1 className="greet">
+          {me ? t('login.hi', { name: firstName(me.name) }) : t(greetingKey(now, tz))}
+          <motion.span
+            className="wave"
+            aria-hidden
+            initial={{ rotate: 0 }}
+            animate={{ rotate: [0, 16, -8, 14, 0] }}
+            transition={{ delay: 0.4, duration: 1.1 }}
+          >
+            👋
+          </motion.span>
+        </h1>
+        <div className="greet-sub">
+          {t(greetingKey(now, tz))} · {weekdayLong(now, lang, tz)} {dayMonthLong(now, lang, tz)}
         </div>
-      )}
+      </div>
 
-      {!search && category === 'all' && mostUsed.length > 0 && (
+      <div className="search-row">
+        <label className="search">
+          <Search size={19} />
+          <input
+            value={search}
+            onChange={(e) => setUi({ search: e.target.value })}
+            placeholder={t('home.search', { n: products.length })}
+            enterKeyHint="search"
+            autoComplete="off"
+          />
+          {search && (
+            <button onClick={() => setUi({ search: '' })} aria-label={t('common.close')} style={{ display: 'grid' }}>
+              <X size={18} />
+            </button>
+          )}
+        </label>
+        <button className="search-mic" onClick={() => setUi({ voiceOpen: true })} aria-label={t('home.voiceSearch')}>
+          <Mic size={21} strokeWidth={2.4} />
+        </button>
+      </div>
+
+      {search ? (
         <>
           <div className="section-h">
-            <span className="t">{t('home.mostUsed')}</span>
+            <span className="t">“{search}”</span>
+            <span className="a">{t('kitchen.productsCount', { n: shown.length })}</span>
           </div>
-          <div className="rail">
-            {mostUsed.map((p) => (
-              <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
+          <ProductGrid list={shown} lang={lang} open={open} search={search} />
+        </>
+      ) : category === null ? (
+        <>
+          <div className="section-h">
+            <span className="t">{t('home.categories')}</span>
+          </div>
+          <div className="cat-grid">
+            {cats.map((c, i) => (
+              <motion.button
+                key={c.id}
+                className={`cat-tile${c.count ? '' : ' empty'}`}
+                style={{ '--c': c.color } as CSSProperties}
+                onClick={() => setUi({ category: c.id })}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.02 * i }}
+                whileTap={{ scale: 0.94 }}
+              >
+                <span className="cat-e" aria-hidden>
+                  {c.emoji}
+                </span>
+                <span className="cat-n">{c.names[lang]}</span>
+                <span className="cat-c">{c.count}</span>
+              </motion.button>
             ))}
+            <motion.button
+              className="cat-tile all"
+              onClick={() => setUi({ category: 'all' })}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.16 }}
+              whileTap={{ scale: 0.94 }}
+            >
+              <span className="cat-e" aria-hidden>
+                <LayoutGrid size={24} />
+              </span>
+              <span className="cat-n">{t('home.allProducts')}</span>
+              <span className="cat-c">{products.length}</span>
+            </motion.button>
           </div>
+
+          {mostUsed.length > 0 && (
+            <>
+              <div className="section-h">
+                <span className="t">{t('home.mostUsed')}</span>
+              </div>
+              <div className="rail">
+                {mostUsed.map((p) => (
+                  <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
+                ))}
+              </div>
+            </>
+          )}
+
+          <button className="ask-milo" onClick={() => setUi({ voiceOpen: true })}>
+            <span className="ask-mic">
+              <Mic size={30} strokeWidth={2.4} />
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="ask-t">{t('home.askMilo')}</span>
+              <span className="ask-s">{t('home.askMiloHint', { example: EXAMPLE[ws][lang] })}</span>
+              <span className="ask-lang">
+                <Globe size={13} />
+                {t('home.anyLanguage')}
+              </span>
+            </span>
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="cat-head">
+            <button className="icon-btn" onClick={() => setUi({ category: null })} aria-label={t('home.categories')}>
+              <ChevronLeft size={22} />
+            </button>
+            {cat && (
+              <span className="cat-head-e" style={{ '--c': cat.color } as CSSProperties}>
+                {cat.emoji}
+              </span>
+            )}
+            <span className="cat-head-t">{cat ? cat.names[lang] : t('home.allProducts')}</span>
+            <span className="a">{t('kitchen.productsCount', { n: shown.length })}</span>
+          </div>
+          <ProductGrid list={shown} lang={lang} open={open} search="" />
         </>
       )}
+    </div>
+  );
+}
 
-      <div className="section-h">
-        <span className="t">
-          {search
-            ? `“${search}”`
-            : category === 'all'
-              ? t('home.all')
-              : CATEGORIES.find((c) => c.id === category)?.names[lang]}
-        </span>
-        <span className="a">{t('kitchen.productsCount', { n: shown.length })}</span>
+function ProductGrid({
+  list,
+  lang,
+  open,
+  search,
+}: {
+  list: ReturnType<typeof useWsProducts>;
+  lang: Lang;
+  open: (id: string) => void;
+  search: string;
+}) {
+  const { t } = useT();
+  if (!list.length) {
+    return (
+      <div className="empty">
+        <span className="big">🔎</span>
+        {search && <div style={{ color: 'var(--text)', fontWeight: 750 }}>{t('home.noResults', { q: search })}</div>}
+        <div>{t('home.noResultsHint')}</div>
       </div>
-
-      {shown.length ? (
-        <div className="grid">
-          {shown.map((p) => (
-            <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
-          ))}
-        </div>
-      ) : (
-        <div className="empty">
-          <span className="big">🔎</span>
-          <div style={{ color: 'var(--text)', fontWeight: 750 }}>{t('home.noResults', { q: search })}</div>
-          <div>{t('home.noResultsHint')}</div>
-        </div>
-      )}
+    );
+  }
+  return (
+    <div className="grid">
+      {list.map((p) => (
+        <ProductTile key={p.id} product={p} lang={lang} onClick={() => open(p.id)} />
+      ))}
     </div>
   );
 }

@@ -1,15 +1,22 @@
 import { motion } from 'motion/react';
+import { ChefHat, Martini } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { useMemo } from 'react';
-import type { Lang } from '../../domain/types';
+import { firstName } from '../../data/demo';
+import { workspacesFor } from '../../domain/access';
+import type { Lang, Staff } from '../../domain/types';
 import { useApp } from '../../state/appStore';
-import { Segmented } from '../components/primitives';
+import { useUi } from '../../state/uiStore';
+import { Avatar, Segmented } from '../components/primitives';
 import { useT } from '../hooks';
 
 /** The explainer beside the phone on a laptop or a projector. */
 export function PresenterPanel() {
   const { t, lang } = useT();
   const updateSettings = useApp((s) => s.updateSettings);
+  const demo = useApp((s) => s.demo && s.onboarded);
+  const staff = useApp((s) => s.staff);
+  const meId = useApp((s) => s.activeStaffId);
 
   const qr = useMemo(() => {
     const q = qrcode(0, 'M');
@@ -61,6 +68,24 @@ export function PresenterPanel() {
         ))}
       </ol>
 
+      {demo && (
+        <>
+          <div className="panel-h">{t('panel.logins')}</div>
+          <div className="panel-logins">
+            {staff.map((s) => (
+              <button key={s.id} className={`panel-login${s.id === meId ? ' on' : ''}`} onClick={() => quickLogIn(s)} title={s.name}>
+                <Avatar initials={s.initials} color={s.color} photo={s.photo} size="sm" />
+                <span className="pl-n">{firstName(s.name)}</span>
+                <span className="pl-ws">
+                  {workspacesFor(s.role).map((w) => (w === 'bar' ? <Martini key={w} size={13} /> : <ChefHat key={w} size={13} />))}
+                </span>
+                <span className="pl-pin">{s.pin}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
       <div className="panel-h">{t('panel.stages')}</div>
       <div className="panel-roadmap">
         {stages.map((s) => (
@@ -79,4 +104,13 @@ export function PresenterPanel() {
       <p className="panel-note">{t('panel.note')}</p>
     </motion.aside>
   );
+}
+
+/** Presenter shortcut: log in as anyone without typing their PIN. */
+function quickLogIn(s: Staff) {
+  const app = useApp.getState();
+  const allowed = workspacesFor(s.role);
+  const ws = allowed.includes(app.workspace) ? app.workspace : allowed[0];
+  useUi.getState().resetForSession();
+  app.logIn(s.id, ws);
 }

@@ -8,6 +8,7 @@ const DEVICE_H = 868;
 
 /** A phone around the app on large screens, scaled to fit the window. */
 export function DeviceFrame({ children }: { children: ReactNode }) {
+  const ws = useApp((s) => s.workspace);
   const [scale, setScale] = useState(1);
   useEffect(() => {
     const fit = () => setScale(Math.min(1, Math.max(0.6, (window.innerHeight - 40) / DEVICE_H)));
@@ -19,7 +20,7 @@ export function DeviceFrame({ children }: { children: ReactNode }) {
   return (
     <div className="device-holder" style={{ '--device-scale': scale } as CSSProperties}>
       <div className="device">
-        <div className="device-screen framed">
+        <div className="device-screen framed" data-ws={ws}>
           <StatusBar />
           <div className="island" />
           {children}

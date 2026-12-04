@@ -1,11 +1,16 @@
 import type { LabelView } from '../domain/labels';
 import { bitmapFromRgba, type LabelBitmap } from './bitmap';
-import type { LabelSize } from './labelSizes';
+import { LABEL_SIZES, SIZES_BY_AREA, type LabelSize } from './labelSizes';
+import type { LabelSizeId } from '../domain/types';
 
 /**
  * Draws a label at the printer's real resolution (8 dots per mm) and turns it
  * into black-and-white dots. The same function feeds the on-screen preview and
  * the printer, so the preview is exactly what comes out.
+ *
+ * Layout, top to bottom: product name, a band with the use-by weekday in a big
+ * black block beside the date and the prep time, the allergens, then storage,
+ * label code and initials. No branding: every dot is for the kitchen.
  */
 
 export const LABEL_FONT = '"Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif';
@@ -19,68 +24,94 @@ export function loadLabelFonts(): Promise<void> {
   return fontsReady;
 }
 
-type Ctx = CanvasRenderingContext2D;
+/** The bits of a 2D context the layout uses (so tests can pass a fake). */
+export type LabelCtx = Pick<
+  CanvasRenderingContext2D,
+  'font' | 'fillStyle' | 'textAlign' | 'textBaseline' | 'measureText' | 'fillText' | 'fillRect' | 'beginPath' | 'moveTo' | 'arcTo' | 'closePath' | 'fill'
+>;
 
-function setFont(ctx: Ctx, weight: number, px: number) {
+/** What the layout managed to fit. */
+export interface LabelFit {
+  /** False blocks printing: allergens must never be cut off. */
+  ok: boolean;
+  allergensCut: boolean;
+  titleCut: boolean;
+}
+
+function setFont(ctx: LabelCtx, weight: number, px: number) {
   ctx.font = `${weight} ${px}px ${LABEL_FONT}`;
 }
 
-function wrapWords(ctx: Ctx, text: string, firstWidth: number, width: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+const width = (ctx: LabelCtx, s: string) => ctx.measureText(s).width;
+
+function wrap(ctx: LabelCtx, text: string, firstWidth: number, lineWidth: number, sep: string): string[] {
+  const parts = text.split(sep).filter(Boolean);
   const lines: string[] = [];
   let line = '';
-  for (const word of words) {
-    const candidate = line ? `${line} ${word}` : word;
-    const limit = lines.length === 0 ? firstWidth : width;
-    if (!line || ctx.measureText(candidate).width <= limit) line = candidate;
+  for (const part of parts) {
+    const candidate = line ? `${line}${sep}${part}` : part;
+    const limit = lines.length === 0 ? firstWidth : lineWidth;
+    if (!line || width(ctx, candidate) <= limit) line = candidate;
     else {
       lines.push(line);
-      line = word;
+      line = part;
     }
   }
   if (line) lines.push(line);
   return lines;
 }
 
-function ellipsize(ctx: Ctx, text: string, width: number): string {
-  if (ctx.measureText(text).width <= width) return text;
+function ellipsize(ctx: LabelCtx, text: string, w: number): string {
+  if (width(ctx, text) <= w) return text;
   let t = text;
-  while (t.length > 1 && ctx.measureText(`${t}…`).width > width) t = t.slice(0, -1);
+  while (t.length > 1 && width(ctx, `${t}…`) > w) t = t.slice(0, -1);
   return `${t.trimEnd()}…`;
 }
 
 interface Fit {
   px: number;
   lines: string[];
+  ok: boolean;
 }
 
+/** Largest size at which the text fits in the lines and height given. */
 function fitText(
-  ctx: Ctx,
+  ctx: LabelCtx,
   text: string,
   weight: number,
   maxPx: number,
   minPx: number,
-  width: number,
+  lineWidth: number,
+  firstWidth: number,
   maxLines: number,
   maxHeight: number,
   lineRatio: number,
-  firstIndent = 0,
+  sep = ' ',
 ): Fit {
   for (let px = Math.floor(maxPx); px >= minPx; px--) {
     setFont(ctx, weight, px);
-    const lines = wrapWords(ctx, text, width - firstIndent, width);
-    const fitsWidth = lines.every((l, i) => ctx.measureText(l).width <= (i === 0 ? width - firstIndent : width));
-    if (lines.length <= maxLines && fitsWidth && lines.length * px * lineRatio <= maxHeight) return { px, lines };
+    const lines = wrap(ctx, text, firstWidth, lineWidth, sep);
+    const fitsWidth = lines.every((l, i) => width(ctx, l) <= (i === 0 ? firstWidth : lineWidth));
+    if (lines.length <= maxLines && fitsWidth && lines.length * px * lineRatio <= maxHeight) return { px, lines, ok: true };
   }
-  // Still too long at the smallest size: keep what fits and end with "…".
+  // Still too long at the smallest size: show what fits, ending in "…", and say so.
   setFont(ctx, weight, minPx);
-  const all = wrapWords(ctx, text, width - firstIndent, width);
-  const lines = all.slice(0, maxLines);
-  if (all.length > maxLines) lines[maxLines - 1] = `${lines[maxLines - 1]} ${all[maxLines]}`;
-  return { px: minPx, lines: lines.map((l, i) => ellipsize(ctx, l, i === 0 ? width - firstIndent : width)) };
+  const room = Math.max(1, Math.min(maxLines, Math.floor(maxHeight / (minPx * lineRatio))));
+  const all = wrap(ctx, text, firstWidth, lineWidth, sep);
+  const lines = all.slice(0, room);
+  if (all.length > room) lines[room - 1] = `${lines[room - 1]}${sep}${all.slice(room).join(sep)}`;
+  return { px: minPx, lines: lines.map((l, i) => ellipsize(ctx, l, i === 0 ? firstWidth : lineWidth)), ok: false };
 }
 
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+/** Shrink one line until it fits the width. */
+function fitLine(ctx: LabelCtx, text: string, weight: number, maxPx: number, minPx: number, w: number): number {
+  let px = Math.round(maxPx);
+  setFont(ctx, weight, px);
+  while (px > minPx && width(ctx, text) > w) setFont(ctx, weight, --px);
+  return px;
+}
+
+function roundRect(ctx: LabelCtx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -91,119 +122,144 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   ctx.fill();
 }
 
-export function drawLabel(ctx: Ctx, view: LabelView, size: LabelSize): void {
+export function drawLabel(ctx: LabelCtx, view: LabelView, size: LabelSize): LabelFit {
   const W = size.widthDots;
   const H = size.heightDots;
-  const big = H >= 300;
-  const mX = 12;
-  const mY = 10;
-  const inner = W - mX * 2;
+  const s = Math.min(W, H) / 240; // 1 on 30 mm labels, 1.67 on 50 mm
+  const m = Math.round(9 * s);
+  const inner = W - m * 2;
+  const gap = Math.round(4 * s);
+  const minPx = Math.max(11, Math.round(12 * s));
+  const cap = 0.72; // cap height of Barlow Condensed, as a share of the font size
 
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'alphabetic';
 
-  // Header: brand, reprint marker, label code.
-  setFont(ctx, 700, 15);
+  // Footer: storage on the left; label code and initials on the right.
+  const right = `${view.code}  ${view.staff}`;
+  let fPx = Math.round(15 * s);
+  for (;;) {
+    setFont(ctx, 700, fPx);
+    const lw = width(ctx, view.storage);
+    setFont(ctx, 800, fPx);
+    if (lw + width(ctx, right) + 8 * s <= inner || fPx <= 10) break;
+    fPx--;
+  }
+  const footBase = H - m;
   ctx.textAlign = 'left';
-  ctx.fillText(view.brand, mX, mY + 13);
+  setFont(ctx, 700, fPx);
+  ctx.fillText(view.storage, m, footBase);
   ctx.textAlign = 'right';
-  ctx.fillText(view.code, W - mX, mY + 13);
+  setFont(ctx, 800, fPx);
+  ctx.fillText(right, W - m, footBase);
+  let bottom = footBase - Math.round(fPx * cap) - gap;
+  ctx.fillRect(m, bottom - 2, inner, 2);
+  bottom -= 2 + gap;
+
+  // Allergens: the label inline, the values wrapped. Never cut short.
+  let allergensCut = false;
+  if (view.allergens) {
+    const lbl = `${view.allergens.label}:`;
+    const lblPx = Math.round(13 * s);
+    setFont(ctx, 700, lblPx);
+    const lblW = width(ctx, lbl) + Math.round(5 * s);
+    const lineRatio = 1.08;
+    const fit = fitText(ctx, view.allergens.value, 800, 17 * s, minPx, inner, inner - lblW, size.allergenLines, H * 0.36, lineRatio, ' · ');
+    allergensCut = !fit.ok;
+    const lineH = Math.round(fit.px * lineRatio);
+    const firstBase = bottom - lineH * (fit.lines.length - 1);
+    ctx.textAlign = 'left';
+    setFont(ctx, 700, Math.min(lblPx, fit.px));
+    ctx.fillText(lbl, m, firstBase);
+    setFont(ctx, 800, fit.px);
+    fit.lines.forEach((l, i) => ctx.fillText(l, i === 0 ? m + lblW : m, firstBase + i * lineH));
+    bottom = firstBase - Math.round(fit.px * cap) - gap;
+    ctx.fillRect(m, bottom - 2, inner, 2);
+    bottom -= 2 + gap;
+  }
+
+  // Date band: the use-by weekday in a big black block, the date and prep time beside it.
+  const bandH = Math.round(H * 0.3);
+  const bandTop = bottom - bandH;
+  const blockW = Math.round(bandH * 1.12);
+  roundRect(ctx, m, bandTop, blockW, bandH, Math.round(8 * s));
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  const dPx = fitLine(ctx, view.day, 800, bandH * 0.68, 12, blockW - 10 * s);
+  ctx.fillText(view.day, m + blockW / 2, bandTop + bandH / 2 + (dPx * cap) / 2);
+  ctx.fillStyle = '#000';
+
+  const x0 = m + blockW + Math.round(7 * s);
+  const rw = W - m - x0;
+  ctx.textAlign = 'left';
+  const lPx = fitLine(ctx, view.dateLabel, 700, 13 * s, 9, rw);
+  const base1 = bandTop + Math.round(lPx * cap);
+  ctx.fillText(view.dateLabel, x0, base1);
+  const prep = `${view.prepLabel} ${view.prepValue}`;
+  const pPx = fitLine(ctx, prep, 700, 13 * s, 9, rw);
+  const base3 = bandTop + bandH;
+  ctx.fillText(prep, x0, base3);
+  const when = `${view.date} ${view.time}`;
+  const room = base3 - Math.round(pPx * cap) - base1 - 2 * gap;
+  const wPx = fitLine(ctx, when, 800, Math.min(bandH * 0.44, room / cap), 10, rw);
+  ctx.fillText(when, x0, base1 + gap + (room + wPx * cap) / 2);
+  bottom = bandTop - gap - Math.round(2 * s);
+
+  // Product name: as big as the space allows. A reprint tag takes the top-right corner.
+  const top = m;
+  let firstW = inner;
   if (view.reprint) {
-    const codeW = ctx.measureText(view.code).width;
-    const tagW = ctx.measureText(view.reprint).width + 10;
-    const x = W - mX - codeW - 8 - tagW;
-    roundRect(ctx, x, mY - 1, tagW, 18, 4);
+    const tPx = Math.round(12 * s);
+    setFont(ctx, 800, tPx);
+    const tagW = width(ctx, view.reprint) + Math.round(10 * s);
+    const tagH = Math.round(tPx * 1.35);
+    roundRect(ctx, W - m - tagW, top - 1, tagW, tagH, Math.round(4 * s));
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
-    ctx.fillText(view.reprint, x + tagW / 2, mY + 13);
+    ctx.fillText(view.reprint, W - m - tagW / 2, top - 1 + tagH / 2 + (tPx * cap) / 2);
     ctx.fillStyle = '#000';
+    firstW = inner - tagW - Math.round(6 * s);
   }
-  ctx.fillRect(mX, mY + 19, inner, 2);
-  const top = mY + 25;
-
-  // Footer: storage and who prepped it.
-  const footerPx = big ? 19 : 17;
-  setFont(ctx, 700, footerPx);
-  const footerBase = H - mY + 1;
-  ctx.textAlign = 'left';
-  ctx.fillText(view.storage, mX, footerBase);
-  ctx.textAlign = 'right';
-  setFont(ctx, 800, footerPx);
-  ctx.fillText(view.staff, W - mX, footerBase);
-  let bottom = footerBase - footerPx - 3;
-
-  // Allergens: label inline, values wrapped.
-  if (view.allergens) {
-    const label = `${view.allergens.label}:`;
-    setFont(ctx, 600, big ? 16 : 15);
-    const labelW = ctx.measureText(label).width + 6;
-    const maxLines = size.allergenLines;
-    const fit = fitText(ctx, view.allergens.value, 800, big ? 18 : 16, 12, inner, maxLines, 999, 1, labelW);
-    const lineH = fit.px + 3;
-    const blockTop = bottom - lineH * fit.lines.length;
-    setFont(ctx, 600, Math.min(fit.px, big ? 16 : 15));
-    ctx.textAlign = 'left';
-    ctx.fillText(label, mX, blockTop + fit.px);
-    setFont(ctx, 800, fit.px);
-    fit.lines.forEach((l, i) => ctx.fillText(l, i === 0 ? mX + labelW : mX, blockTop + fit.px + i * lineH));
-    ctx.fillRect(mX, blockTop - 4, inner, 2);
-    bottom = blockTop - 8;
-  } else {
-    ctx.fillRect(mX, bottom - 1, inner, 2);
-    bottom -= 7;
-  }
-
-  // Use-by bar: the most important line on the label, white on black.
-  const ubH = Math.round(H * (big ? 0.19 : 0.2));
-  const ubTop = bottom - ubH;
-  roundRect(ctx, mX, ubTop, inner, ubH, 7);
-  ctx.fillStyle = '#fff';
-  const mid = ubTop + ubH / 2;
-  setFont(ctx, 700, big ? 17 : 15);
-  ctx.textAlign = 'left';
-  const ubLabelX = mX + 9;
-  ctx.fillText(view.useByLabel, ubLabelX, mid + 5);
-  const ubLabelW = ctx.measureText(view.useByLabel).width;
-  const dayPx = Math.round(ubH * 0.8);
-  setFont(ctx, 800, dayPx);
-  const dayX = ubLabelX + ubLabelW + 8;
-  ctx.fillText(view.useByDay, dayX, mid + dayPx * 0.36);
-  const dayW = ctx.measureText(view.useByDay).width;
-  const dateSpace = W - mX - 9 - (dayX + dayW + 10);
-  let datePx = Math.round(ubH * 0.56);
-  setFont(ctx, 700, datePx);
-  while (datePx > 12 && ctx.measureText(view.useByDate).width > dateSpace) setFont(ctx, 700, --datePx);
-  ctx.textAlign = 'right';
-  ctx.fillText(view.useByDate, W - mX - 9, mid + datePx * 0.36);
-  ctx.fillStyle = '#000';
-  bottom = ubTop - 6;
-
-  // Prep row.
-  const prepPx = big ? 21 : 19;
-  setFont(ctx, 700, big ? 16 : 14);
-  ctx.textAlign = 'left';
-  ctx.fillText(view.prepLabel, mX, bottom - 2);
-  setFont(ctx, 700, prepPx);
-  ctx.textAlign = 'right';
-  ctx.fillText(view.prepValue, W - mX, bottom - 2);
-  bottom -= prepPx + 4;
-
-  // Product name: as big as the space allows.
   const boxH = bottom - top;
-  const fit = fitText(ctx, view.title, 800, Math.min(64, boxH), 16, inner, size.titleLines, boxH, 0.92);
-  const lineH = fit.px * 0.92;
+  const lineRatio = 0.92;
+  const fit = fitText(ctx, view.title, 800, Math.min(66 * s, boxH), Math.max(14, Math.round(15 * s)), inner, firstW, size.titleLines, boxH, lineRatio);
+  const lineH = fit.px * lineRatio;
   const blockH = lineH * fit.lines.length;
   const y0 = top + Math.max(0, (boxH - blockH) / 2) + fit.px * 0.78;
   setFont(ctx, 800, fit.px);
   ctx.textAlign = 'left';
-  fit.lines.forEach((l, i) => ctx.fillText(l, mX - 1, y0 + i * lineH));
+  fit.lines.forEach((l, i) => ctx.fillText(l, m - 1, y0 + i * lineH));
+
+  return { ok: !allergensCut, allergensCut, titleCut: !fit.ok };
+}
+
+let probe: CanvasRenderingContext2D | null = null;
+
+/** Lay the label out without keeping it, to check it fits before printing. */
+export function checkLabelFit(view: LabelView, size: LabelSize): LabelFit {
+  if (typeof document === 'undefined') return { ok: true, allergensCut: false, titleCut: false };
+  if (!probe) {
+    const c = document.createElement('canvas');
+    c.width = 400;
+    c.height = 400;
+    probe = c.getContext('2d')!;
+  }
+  return drawLabel(probe, view, size);
+}
+
+/** The smallest label size the allergens fit on, bigger than the current one. */
+export function suggestSize(view: LabelView, current: LabelSizeId, fits = checkLabelFit): LabelSizeId | null {
+  const from = SIZES_BY_AREA.indexOf(current);
+  for (const id of SIZES_BY_AREA.slice(from + 1)) if (fits(view, LABEL_SIZES[id]).ok) return id;
+  return null;
 }
 
 export interface RenderedLabel {
   canvas: HTMLCanvasElement;
   bitmap: LabelBitmap;
+  fit: LabelFit;
 }
 
 /** Render a label to a canvas of real printer dots, thresholded to pure black and white. */
@@ -212,7 +268,7 @@ export function renderLabel(view: LabelView, size: LabelSize): RenderedLabel {
   canvas.width = size.widthDots;
   canvas.height = size.heightDots;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  drawLabel(ctx, view, size);
+  const fit = drawLabel(ctx, view, size);
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const bitmap = bitmapFromRgba(img.data, canvas.width, canvas.height);
   // Show exactly the dots the printer will burn.
@@ -229,5 +285,5 @@ export function renderLabel(view: LabelView, size: LabelSize): RenderedLabel {
     }
   }
   ctx.putImageData(img, 0, 0);
-  return { canvas, bitmap };
+  return { canvas, bitmap, fit };
 }

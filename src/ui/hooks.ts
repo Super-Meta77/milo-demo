@@ -2,10 +2,38 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { clock, dayMonth, weekdayShort } from '../domain/format';
 import { useByState, type UseByState } from '../domain/shelfLife';
 import { calendarDayDiff, toWall } from '../domain/time';
-import type { Lang } from '../domain/types';
+import type { Department, Lang, LabelRecord, Product } from '../domain/types';
 import { translate, translatePlural, type StringKey, type Vars } from '../i18n/strings';
 import { loadLabelFonts } from '../printing/renderLabel';
 import { useApp } from '../state/appStore';
+
+/** Kitchen or Bar, as this phone is showing it now. */
+export function useWorkspace(): Department {
+  return useApp((s) => s.workspace);
+}
+
+export function inWorkspace(l: Pick<LabelRecord, 'department'>, ws: Department): boolean {
+  return (l.department ?? 'kitchen') === ws;
+}
+
+/** This workspace's products. */
+export function useWsProducts(): Product[] {
+  const ws = useWorkspace();
+  const products = useApp((s) => s.products);
+  return useMemo(() => products.filter((p) => p.department === ws), [products, ws]);
+}
+
+/** This workspace's label history. */
+export function useWsLabels(): LabelRecord[] {
+  const ws = useWorkspace();
+  const labels = useApp((s) => s.labels);
+  return useMemo(() => labels.filter((l) => inWorkspace(l, ws)), [labels, ws]);
+}
+
+/** The current photo of a label's product, if it has one. */
+export function useProductPhoto(productId: string): string | undefined {
+  return useApp((s) => s.products.find((p) => p.id === productId)?.photo);
+}
 
 export function useT() {
   const lang = useApp((s) => s.settings.lang);

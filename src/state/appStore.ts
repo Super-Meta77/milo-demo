@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEMO_STAFF, DEMO_USAGE, demoHistory } from '../data/demo';
 import { PACK_BY_ID } from '../data/packs';
-import type { AuditEntry, KitchenSettings, LabelRecord, Product, Staff } from '../domain/types';
+import { canUseWorkspace } from '../domain/access';
+import type { AuditEntry, Department, KitchenSettings, LabelRecord, Product, Staff } from '../domain/types';
 import type { StringKey } from '../i18n/strings';
+import { migrateV1, type V1State } from './migrate';
 
 export const DEFAULT_SETTINGS: KitchenSettings = {
   kitchenName: '',
@@ -12,7 +14,6 @@ export const DEFAULT_SETTINGS: KitchenSettings = {
   showAllergens: true,
   useByRule: 'exact',
   timeZone: 'Europe/London',
-  managerPin: '1234',
 };
 
 export interface SetupChoice {
@@ -24,17 +25,24 @@ export interface SetupChoice {
 
 interface AppState {
   onboarded: boolean;
+  demo: boolean;
   settings: KitchenSettings;
   products: Product[];
   staff: Staff[];
+  /** Who is logged in on this phone. */
   activeStaffId: string | null;
+  /** Kitchen or Bar: what this phone is showing. */
+  workspace: Department;
   labels: LabelRecord[];
   usage: Record<string, number>;
   audit: AuditEntry[];
   packs: string[];
 
   finishSetup(c: SetupChoice): void;
-  setActiveStaff(id: string | null): void;
+  logIn(staffId: string, ws: Department): void;
+  logOut(): void;
+  /** Only managers move between Kitchen and Bar. */
+  setWorkspace(ws: Department): void;
   updateSettings(patch: Partial<KitchenSettings>, log?: boolean): void;
   saveProduct(p: Product): void;
   deleteProduct(id: string): void;
@@ -56,10 +64,12 @@ function entry(key: StringKey, vars: Record<string, string> = {}): AuditEntry {
 
 const initial = {
   onboarded: false,
+  demo: false,
   settings: DEFAULT_SETTINGS,
   products: [] as Product[],
   staff: [] as Staff[],
   activeStaffId: null as string | null,
+  workspace: 'kitchen' as Department,
   labels: [] as LabelRecord[],
   usage: {} as Record<string, number>,
   audit: [] as AuditEntry[],
@@ -76,19 +86,33 @@ export const useApp = create<AppState>()(
         const settings = { ...DEFAULT_SETTINGS, kitchenName: c.kitchenName, lang: c.lang };
         set({
           onboarded: true,
+          demo: c.demo,
           settings,
           products,
           packs: c.packs,
           staff: DEMO_STAFF,
           activeStaffId: null,
+          workspace: 'kitchen',
           labels: c.demo ? demoHistory(products, DEMO_STAFF, settings) : [],
           usage: c.demo ? DEMO_USAGE : {},
           audit: [],
         });
       },
 
-      setActiveStaff(id) {
-        set({ activeStaffId: id });
+      logIn(staffId, ws) {
+        const who = get().staff.find((s) => s.id === staffId);
+        if (!who || !canUseWorkspace(who.role, ws)) return;
+        set({ activeStaffId: staffId, workspace: ws });
+      },
+
+      logOut() {
+        set({ activeStaffId: null });
+      },
+
+      setWorkspace(ws) {
+        // Logged out, it only changes the look of the login screens.
+        const who = get().staff.find((s) => s.id === get().activeStaffId);
+        if (!who || canUseWorkspace(who.role, ws)) set({ workspace: ws });
       },
 
       updateSettings(patch, log = false) {
@@ -119,6 +143,8 @@ export const useApp = create<AppState>()(
       saveStaff(st) {
         set((s) => {
           const exists = s.staff.some((x) => x.id === st.id);
+          const otherManagers = s.staff.some((x) => x.id !== st.id && x.role === 'manager');
+          if (!otherManagers && st.role !== 'manager' && s.staff.find((x) => x.id === st.id)?.role === 'manager') st = { ...st, role: 'manager' };
           return {
             staff: exists ? s.staff.map((x) => (x.id === st.id ? st : x)) : [...s.staff, st],
             audit: exists ? s.audit : [entry('audit.staffAdded', { name: st.name }), ...s.audit],
@@ -128,6 +154,8 @@ export const useApp = create<AppState>()(
 
       deleteStaff(id) {
         const st = get().staff.find((x) => x.id === id);
+        // Never remove the last manager: nobody could open Manage again.
+        if (st?.role === 'manager' && get().staff.filter((x) => x.role === 'manager').length <= 1) return;
         set((s) => ({
           staff: s.staff.filter((x) => x.id !== id),
           activeStaffId: s.activeStaffId === id ? null : s.activeStaffId,
@@ -170,8 +198,9 @@ export const useApp = create<AppState>()(
     }),
     {
       name: 'milo-demo',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      migrate: (persisted, version) => (version < 2 ? migrateV1(persisted as V1State) : persisted) as AppState,
     },
   ),
 );

@@ -1,21 +1,24 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CircleExclamationPoint, Mic, Printer, TriangleExclamationPoint } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { CalendarDays, Check, ChevronDown, CircleExclamationPoint, Globe, Layers, Mic, Printer, TriangleExclamationPoint, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORY_BY_ID } from '../../data/categories';
 import { allergenName, ALLERGEN_EMOJI } from '../../domain/allergens';
-import { createLabel, productName, shortId } from '../../domain/labels';
+import { createLabel, ExpiredIngredientError, labelView, mixPart, ownUseBy, productName, resolveUseBy, shortId } from '../../domain/labels';
 import { shelfLifeText, STORAGE_ORDER } from '../../domain/shelfLife';
-import { calendarDayDiff } from '../../domain/time';
+import { calendarDayDiff, endOfDay, fromWall, toWall } from '../../domain/time';
 import { clock, dayMonth, weekdayShort } from '../../domain/format';
-import type { LabelRecord, Product, StorageKind } from '../../domain/types';
+import type { AllergenId, LabelRecord, StorageKind } from '../../domain/types';
+import { LABEL_SIZES } from '../../printing/labelSizes';
+import { checkLabelFit } from '../../printing/renderLabel';
 import { activeStaff, useApp } from '../../state/appStore';
 import { usePrinter, type PrintJob } from '../../state/printerStore';
 import { useUi, type PrintSheetState } from '../../state/uiStore';
 import { StorageIcon } from '../components/bits';
 import { LabelPreview } from '../components/LabelPreview';
 import { PrinterArt } from '../components/PrinterArt';
-import { CloseButton, Segmented, Sheet, Stepper } from '../components/primitives';
-import { useNow, useSticky, useT } from '../hooks';
+import { CloseButton, Segmented, Sheet, Stepper, Thumb } from '../components/primitives';
+import { AllergenFitNotice } from '../components/AllergenFitNotice';
+import { inWorkspace, useFontsReady, useNow, useSticky, useT, whenText } from '../hooks';
 
 export function PrintSheet() {
   const ps = useUi((s) => s.printSheet);
@@ -28,13 +31,26 @@ export function PrintSheet() {
   );
 }
 
+/** "2026-03-12" in the kitchen's time zone, for a date input. */
+function isoDate(ms: number, tz: string): string {
+  const w = toWall(ms, tz);
+  return `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`;
+}
+
+function fromIsoDate(v: string, tz: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  return m ? fromWall({ year: +m[1], month: +m[2], day: +m[3], hour: 12, minute: 0, second: 0 }, tz) : null;
+}
+
 function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () => void }) {
   const { t, tp, lang } = useT();
   const product = useApp((s) => s.products.find((p) => p.id === init.productId));
   const settings = useApp((s) => s.settings);
   const me = useApp(activeStaff);
   const labels = useApp((s) => s.labels);
+  const fontsReady = useFontsReady();
   const now = useNow(15_000);
+  const tz = settings.timeZone;
 
   const storages = useMemo(() => STORAGE_ORDER.filter((k) => product?.shelfLife[k]), [product]);
   const [storage, setStorage] = useState<StorageKind>(() =>
@@ -44,21 +60,60 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
   const [draftId] = useState(() => shortId(new Set(labels.map((l) => l.id))));
   const [jobId, setJobId] = useState<string | null>(null);
   const [printed, setPrinted] = useState<LabelRecord | null>(null);
+  const [packDate, setPackDate] = useState<number | null>(null);
+  const [mixIds, setMixIds] = useState<string[]>([]);
+  const [mixOpen, setMixOpen] = useState(false);
+  const [mixGone, setMixGone] = useState(false);
 
-  const staff = me ?? { id: '-', name: '', initials: '··', color: '#888' };
+  const opened = storage === 'opened';
+  const staff = me ?? { id: '-', initials: '··' };
+  // Ingredients that are still in date. One that runs out while the sheet is open drops out.
+  const mix = useMemo(
+    () => (opened ? [] : mixIds.map((id) => labels.find((l) => l.id === id)).filter((l): l is LabelRecord => !!l && l.useBy > now)),
+    [opened, mixIds, labels, now],
+  );
+  const pack = opened ? packDate : null;
+
   const draft = useMemo(() => {
     if (!product) return null;
-    return { ...createLabel({ product, storage, preppedAt: now, staff, settings, quantity: qty, takenIds: new Set() }), id: draftId };
-  }, [product, storage, now, staff, settings, qty, draftId]);
+    return {
+      ...createLabel({ product, storage, preppedAt: now, staff, settings, quantity: qty, takenIds: new Set(), packDate: pack, mixFrom: mix }),
+      id: draftId,
+    };
+  }, [product, storage, now, staff, settings, qty, draftId, pack, mix]);
+
+  const fit = useMemo(
+    () => (draft && fontsReady ? checkLabelFit(labelView(draft, tz), LABEL_SIZES[settings.labelSize]) : null),
+    [draft, fontsReady, tz, settings.labelSize],
+  );
 
   if (!product || !draft) return null;
 
+  const limit = resolveUseBy(
+    ownUseBy({ product, storage, preppedAt: now, settings }),
+    pack != null ? endOfDay(pack, tz) : null,
+    mix.map(mixPart),
+  ).limit;
+  const packPassed = pack != null && endOfDay(pack, tz) <= now;
+  const cut = !!fit && !fit.ok;
+  const blocked = cut || packPassed;
+
   const print = () => {
-    if (jobId) return; // one tap, one job
-    const record: LabelRecord = {
-      ...createLabel({ product, storage, preppedAt: Date.now(), staff, settings, quantity: qty, takenIds: new Set() }),
-      id: draftId,
-    };
+    if (jobId || blocked) return; // one tap, one job
+    let record: LabelRecord;
+    try {
+      record = {
+        ...createLabel({ product, storage, preppedAt: Date.now(), staff, settings, quantity: qty, takenIds: new Set(), packDate: pack, mixFrom: mix }),
+        id: draftId,
+      };
+    } catch (e) {
+      if (e instanceof ExpiredIngredientError) {
+        setMixIds((ids) => ids.filter((id) => id !== e.labelId));
+        setMixGone(true);
+        return;
+      }
+      throw e;
+    }
     useApp.getState().addLabel(record);
     useApp.getState().bumpUsage(product.id);
     setPrinted(record);
@@ -71,15 +126,13 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
 
   const cat = CATEGORY_BY_ID[product.categoryId];
   const shelf = product.shelfLife[storage]!;
-  const days = calendarDayDiff(now, draft.useBy, settings.timeZone);
+  const days = calendarDayDiff(now, draft.useBy, tz);
   const hours = Math.round((draft.useBy - now) / 3_600_000);
 
   return (
     <>
       <div className="sheet-head">
-        <span className="ps-emoji" style={{ '--c': cat?.color } as CSSProperties}>
-          {product.emoji}
-        </span>
+        <Thumb className="ps-emoji" emoji={product.emoji} photo={product.photo} color={cat?.color} />
         <div className="title">
           <div className="ps-name">{productName(product, lang)}</div>
           <div className="ps-sub">
@@ -120,31 +173,71 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
             <span className="sep" />
             <span>203 dpi</span>
             <span className="sep" />
-            <span>{lang === 'tr' ? 'basılacağı gibi' : 'exactly as printed'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Globe size={12} />
+              {t('print.english')}
+            </span>
           </div>
         </div>
+
+        {cut && <AllergenFitNotice record={draft} />}
 
         <div className="useby-line">
-          <div>
-            <div className="lbl">{t('print.useBy')}</div>
+          <div style={{ minWidth: 0 }}>
+            <div className="lbl">{draft.dateKind === 'bestBefore' ? t('print.bestBefore') : t('print.useBy')}</div>
             <div className="val">
-              {weekdayShort(draft.useBy, lang, settings.timeZone)} {dayMonth(draft.useBy, lang, settings.timeZone)} ·{' '}
-              {clock(draft.useBy, settings.timeZone)}
+              {weekdayShort(draft.useBy, lang, tz)} {dayMonth(draft.useBy, lang, tz)} · {clock(draft.useBy, tz)}
             </div>
+            {limit.kind !== 'own' && (
+              <div className="limit">
+                {limit.kind === 'pack'
+                  ? t('print.limitedByPack')
+                  : t('print.limitedBy', { name: limit.part.productName, id: limit.part.id })}
+              </div>
+            )}
           </div>
-          <div className="rel">
-            {days >= 1 ? t('print.inDays', { n: days }) : t('print.inHours', { n: Math.max(1, hours) })}
+          <div className={`rel${packPassed ? ' bad' : ''}`}>
+            {packPassed ? '—' : days >= 1 ? tp('print.inDays', days) : tp('print.inHours', Math.max(1, hours))}
           </div>
         </div>
 
-        <AllergenChips product={product} />
+        {opened && <PackDateRow value={packDate} onChange={setPackDate} />}
+        {packPassed && (
+          <div className="notice bad">
+            <TriangleExclamationPoint size={20} />
+            <span>{t('print.packPassed')}</span>
+          </div>
+        )}
+
+        {!opened && (
+          <MixPicker
+            department={product.department}
+            excludeId={draftId}
+            selected={mixIds}
+            onChange={(ids) => {
+              setMixIds(ids);
+              setMixGone(false);
+            }}
+            open={mixOpen}
+            setOpen={setMixOpen}
+            now={now}
+          />
+        )}
+        {mixGone && (
+          <div className="notice warn">
+            <TriangleExclamationPoint size={20} />
+            <span>{t('print.mixGone')}</span>
+          </div>
+        )}
+
+        <AllergenChips allergens={draft.allergens} />
       </div>
 
       <div className="sheet-footer">
         <NoPrinterBanner />
         <div className="print-row">
           <Stepper value={qty} onChange={setQty} max={20} label={t('print.quantity')} />
-          <button className="btn btn-primary btn-lg" onClick={print}>
+          <button className="btn btn-primary btn-lg" onClick={print} disabled={blocked}>
             <Printer size={21} strokeWidth={2.4} />
             {tp('print.button', qty)}
           </button>
@@ -154,11 +247,153 @@ function PrintSheetBody({ init, onClose }: { init: PrintSheetState; onClose: () 
   );
 }
 
-function AllergenChips({ product }: { product: Product }) {
+/** Opened packs: the date printed on the pack, if staff want it to count. */
+function PackDateRow({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   const { t, lang } = useT();
-  const contains = Object.entries(product.allergens)
-    .filter(([, v]) => v === 'contains')
-    .map(([k]) => k as keyof typeof ALLERGEN_EMOJI);
+  const tz = useApp((s) => s.settings.timeZone);
+  const now = useNow(60_000);
+  return (
+    <div className="pack-row">
+      <CalendarDays size={20} color="var(--text-3)" />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 750, fontSize: 14.5 }}>{t('print.packDate')}</div>
+        <div className="faint" style={{ fontSize: 12.5, fontWeight: 600 }}>
+          {value != null ? `${weekdayShort(value, lang, tz)} ${dayMonth(value, lang, tz)}` : t('print.packDateHint')}
+        </div>
+      </div>
+      <label className="btn btn-secondary btn-sm date-btn">
+        {value != null ? t('common.edit') : t('print.packDateAdd')}
+        <input
+          type="date"
+          value={value != null ? isoDate(value, tz) : ''}
+          min={isoDate(now, tz)}
+          onChange={(e) => onChange(fromIsoDate(e.target.value, tz))}
+          aria-label={t('print.packDate')}
+        />
+      </label>
+      {value != null && (
+        <button className="icon-btn" onClick={() => onChange(null)} aria-label={t('common.clear')}>
+          <X size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Smart Mix: pick the labelled batches that went in. Expired ones can't be picked. */
+function MixPicker({
+  department,
+  excludeId,
+  selected,
+  onChange,
+  open,
+  setOpen,
+  now,
+}: {
+  department: LabelRecord['department'];
+  excludeId: string;
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  open: boolean;
+  setOpen: (v: boolean) => void;
+  now: number;
+}) {
+  const { t, tp, lang } = useT();
+  const labels = useApp((s) => s.labels);
+  const tz = useApp((s) => s.settings.timeZone);
+  const candidates = useMemo(() => {
+    const recent = labels.filter(
+      (l) => inWorkspace(l, department) && l.id !== excludeId && l.status !== 'failed' && calendarDayDiff(l.useBy, now, tz) <= 1,
+    );
+    const fresh = recent.filter((l) => l.useBy > now).sort((a, b) => b.createdAt - a.createdAt);
+    const gone = recent.filter((l) => l.useBy <= now).sort((a, b) => b.useBy - a.useBy);
+    return [...fresh.slice(0, 30), ...gone.slice(0, 4)];
+  }, [labels, department, excludeId, now, tz]);
+  const chosen = selected.map((id) => labels.find((l) => l.id === id)).filter((l): l is LabelRecord => !!l);
+  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  return (
+    <div className={`mix-box${open ? ' open' : ''}`}>
+      <button className="mix-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Layers size={19} />
+        <span style={{ flex: 1, textAlign: 'left' }}>
+          <span style={{ display: 'block', fontWeight: 750 }}>{t('print.madeFrom')}</span>
+          {!open && chosen.length === 0 && (
+            <span className="faint" style={{ display: 'block', fontSize: 12.5, fontWeight: 600 }}>
+              {t('print.mixAdd')}
+            </span>
+          )}
+        </span>
+        {chosen.length > 0 && <span className="tag ok">{tp('print.mixCount', chosen.length)}</span>}
+        <ChevronDown size={18} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} />
+      </button>
+      {!open && chosen.length > 0 && (
+        <div className="mix-chips">
+          {chosen.map((l) => (
+            <span key={l.id} className="mix-chip">
+              {l.emoji} {l.productName} <b>#{l.id}</b>
+              <button onClick={() => toggle(l.id)} aria-label={t('common.delete')}>
+                <X size={13} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            style={{ overflow: 'hidden' }}
+          >
+            <div className="mix-hint">{t('print.madeFromHint')}</div>
+            {candidates.length ? (
+              <div className="mix-list">
+                {candidates.map((l) => {
+                  const expired = l.useBy <= now;
+                  const on = selected.includes(l.id);
+                  return (
+                    <button
+                      key={l.id}
+                      className={`mix-row${on ? ' on' : ''}${expired ? ' blocked' : ''}`}
+                      disabled={expired}
+                      onClick={() => toggle(l.id)}
+                      title={expired ? t('print.mixBlocked') : undefined}
+                    >
+                      <span className="mix-check">{on && <Check size={14} strokeWidth={3.2} />}</span>
+                      <span style={{ fontSize: 19 }}>{l.emoji}</span>
+                      <span className="row-main">
+                        <span className="row-title" style={{ display: 'block', fontSize: 14 }}>
+                          {l.productNames?.[lang] ?? l.productName}
+                        </span>
+                        <span className="row-sub">
+                          #{l.id} · {l.staffInitials}
+                        </span>
+                      </span>
+                      {expired ? (
+                        <span className="tag bad">{t('print.mixExpired')}</span>
+                      ) : (
+                        <span className="mix-ub">{whenText(l.useBy, now, lang, tz)}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mix-hint">{t('print.mixNone')}</div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function AllergenChips({ allergens }: { allergens: AllergenId[] }) {
+  const { t, lang } = useT();
+  const contains = allergens;
   return (
     <div className="allergen-chips" aria-label={t('editor.allergens')}>
       {contains.length ? (

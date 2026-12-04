@@ -9,11 +9,19 @@ export function App() {
   const desktop = useMediaQuery('(min-width: 900px) and (hover: hover)');
   const wide = useMediaQuery('(min-width: 1060px)');
   const lang = useApp((s) => s.settings.lang);
+  const ws = useApp((s) => s.workspace);
   const height = useWindowHeight();
 
   useEffect(() => {
     document.documentElement.lang = lang === 'tr' ? 'tr' : 'en-GB';
   }, [lang]);
+
+  // Phone browser chrome follows the workspace theme; the desktop stage stays dark.
+  useEffect(() => {
+    const color = desktop ? '#0A0C0B' : THEME_COLOR[ws];
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+    document.body.style.background = color;
+  }, [ws, desktop]);
 
   if (desktop) {
     return (
@@ -28,11 +36,13 @@ export function App() {
     );
   }
   return (
-    <div className="mobile">
+    <div className="mobile" data-ws={ws}>
       <AppShell />
     </div>
   );
 }
+
+const THEME_COLOR = { kitchen: '#F4F6F1', bar: '#14110E' } as const;
 
 function useWindowHeight(): number {
   const [h, setH] = useState(() => window.innerHeight);

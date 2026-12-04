@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarClock, ChefHat, CircleCheck, Mic, Printer, Tags, TriangleExclamationPoint } from 'lucide-react';
+import { CalendarClock, CircleCheck, Mic, Printer, Settings, Tags, TriangleExclamationPoint } from 'lucide-react';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useApp } from '../../state/appStore';
 import { usePrinter } from '../../state/printerStore';
 import { useUi, type Tab } from '../../state/uiStore';
-import { useNow, useT } from '../hooks';
+import { useNow, useT, useWsLabels } from '../hooks';
 import { copies, expiringGroups } from '../labelGroups';
 import { rememberedPrinter } from '../printerPref';
 import { Home } from '../screens/Home';
@@ -13,7 +13,8 @@ import { MorningBrief } from '../screens/MorningBrief';
 import { Onboarding } from '../screens/Onboarding';
 import { PrinterScreen } from '../screens/PrinterScreen';
 import { PrintSheet } from '../screens/PrintSheet';
-import { StaffGate, StaffSheet } from '../screens/StaffPicker';
+import { Login } from '../screens/Login';
+import { AccountSheet } from '../screens/StaffPicker';
 import { LabelDetail, Today } from '../screens/Today';
 import { Voice } from '../screens/Voice';
 
@@ -36,7 +37,7 @@ export function AppShell() {
 
   return (
     <div className="app">
-      {onboarded && (
+      {onboarded && activeId && (
         <>
           <motion.div
             key={tab}
@@ -48,21 +49,21 @@ export function AppShell() {
             {tab === 'labels' && <Home />}
             {tab === 'today' && <Today />}
             {tab === 'printer' && <PrinterScreen />}
-            {tab === 'kitchen' && <Kitchen />}
+            {tab === 'manage' && <Kitchen />}
           </motion.div>
           <TabBar />
           <AnimatePresence>{voiceOpen && <Voice key="voice" />}</AnimatePresence>
           <AnimatePresence>{briefOpen && <MorningBrief key="brief" />}</AnimatePresence>
           <PrintSheet />
           <LabelDetail />
-          <StaffSheet />
+          <AccountSheet />
           <ProductEditor />
           <StaffEditor />
         </>
       )}
       <AnimatePresence>
         {!onboarded && <Onboarding key="onb" />}
-        {onboarded && !activeId && <StaffGate key="gate" />}
+        {onboarded && !activeId && <Login key="login" />}
       </AnimatePresence>
       <Toast />
     </div>
@@ -73,7 +74,7 @@ function TabBar() {
   const { t } = useT();
   const tab = useUi((s) => s.tab);
   const setTab = useUi((s) => s.setTab);
-  const labels = useApp((s) => s.labels);
+  const labels = useWsLabels();
   const tz = useApp((s) => s.settings.timeZone);
   const now = useNow(60_000);
   const due = useMemo(() => {
@@ -110,7 +111,7 @@ function TabBar() {
         t('tab.printer'),
         printerTrouble ? <span className="badge" style={{ minWidth: 12, height: 12, padding: 0, top: -2, right: -4 }} /> : null,
       )}
-      {item('kitchen', <ChefHat size={23} />, t('tab.kitchen'))}
+      {item('manage', <Settings size={23} />, t('tab.manage'))}
     </nav>
   );
 }

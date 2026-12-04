@@ -184,7 +184,7 @@ function ConnectOptions() {
         }}
         style={kind === 'zebra' ? { borderColor: 'var(--green)' } : undefined}
       >
-        <span className="ic" style={{ background: 'rgba(94,196,242,.12)', color: 'var(--blue)' }}>
+        <span className="ic" style={{ background: 'color-mix(in srgb, var(--blue) 14%, transparent)', color: 'var(--blue)' }}>
           <Bluetooth size={22} />
         </span>
         <span style={{ flex: 1 }}>
@@ -201,7 +201,7 @@ function ConnectOptions() {
         }}
         style={kind === 'demo' ? { borderColor: 'var(--green)' } : undefined}
       >
-        <span className="ic" style={{ background: 'rgba(134,214,92,.12)', color: 'var(--green)' }}>
+        <span className="ic" style={{ background: 'color-mix(in srgb, var(--green) 14%, transparent)', color: 'var(--green)' }}>
           <MonitorSmartphone size={22} />
         </span>
         <span style={{ flex: 1 }}>

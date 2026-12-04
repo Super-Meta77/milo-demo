@@ -112,13 +112,20 @@ export const usePrinter = create<PrinterState>()((set, get) => {
           continue;
         }
 
+        const { settings } = useApp.getState();
+        await loadLabelFonts();
+        const view = labelView(record, settings.timeZone, { reprint: job.kind === 'reprint' });
+        const { bitmap, fit } = renderLabel(view, LABEL_SIZES[settings.labelSize]);
+        if (!fit.ok) {
+          // The screens stop this before it gets here; never print cut-off allergens anyway.
+          patchJob(job.id, { state: 'failed', error: 'Allergens do not fit on this label size' });
+          setLabelStatus(job, 'failed');
+          continue;
+        }
+
         patchJob(job.id, { state: 'printing', reason: undefined });
         setLabelStatus(job, 'printing');
         try {
-          const { settings } = useApp.getState();
-          await loadLabelFonts();
-          const view = labelView(record, settings.lang, settings.timeZone, { reprint: job.kind === 'reprint' });
-          const { bitmap } = renderLabel(view, LABEL_SIZES[settings.labelSize]);
           await driver.print(bitmap, job.copies);
           const ms = Date.now() - job.createdAt;
           patchJob(job.id, { state: 'done', ms });
@@ -198,21 +205,23 @@ export const usePrinter = create<PrinterState>()((set, get) => {
     submit(labelId, copies, kind) {
       const id = `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       if (kind === 'test') {
-        const { settings, staff, activeStaffId } = useApp.getState();
+        const { settings, staff, activeStaffId, workspace } = useApp.getState();
         const who = staff.find((x) => x.id === activeStaffId);
         const now = Date.now();
         testRecords.set(labelId, {
           id: 'TEST',
+          department: workspace,
           productId: 'test',
-          productName: settings.lang === 'tr' ? 'Test etiketi' : 'Test label',
+          productName: 'Test label',
           emoji: '🧪',
-          categoryId: 'prep',
+          categoryId: workspace === 'bar' ? 'drinks' : 'prep',
           storage: 'chilled',
+          dateKind: 'useBy',
           preppedAt: now,
           useBy: now + 2 * 86_400_000,
           staffId: who?.id ?? '',
           staffInitials: who?.initials ?? 'MILO',
-          allergens: ['milk', 'eggs'],
+          allergens: ['eggs', 'milk'],
           showAllergens: settings.showAllergens,
           quantity: 1,
           createdAt: now,

@@ -1,15 +1,14 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Mic, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ArrowRight, Globe, Mic, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORY_BY_ID } from '../../data/categories';
-import { productName } from '../../domain/labels';
+import { englishName, productName } from '../../domain/labels';
 import { parseVoiceCommand, type VoiceProduct, type VoiceResult } from '../../domain/voice';
-import type { Lang } from '../../domain/types';
-import { useApp } from '../../state/appStore';
+import type { Department, Lang } from '../../domain/types';
 import { useUi } from '../../state/uiStore';
 import { StorageIcon } from '../components/bits';
-import { CloseButton } from '../components/primitives';
-import { useT } from '../hooks';
+import { CloseButton, Segmented, Thumb } from '../components/primitives';
+import { useT, useWorkspace, useWsProducts } from '../hooks';
 
 /* Minimal Web Speech API types: not every TypeScript DOM lib ships them. */
 interface SpeechAlt {
@@ -42,14 +41,24 @@ function recognizerCtor(): RecognizerCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-const PHRASES: Record<Lang, string[]> = {
-  en: ['Bolognese, two', 'Chicken shish, three, frozen', 'Hummus', 'Chix salad for me', 'Lentil soup times four'],
-  tr: ['İki bolonez sos', 'Üç tavuk şiş dondurulmuş', 'Humus', 'Mercimek çorbası dört tane', 'Cacık iki'],
+/** Try-it phrases, per workspace and spoken language. Only those that match a product here are shown. */
+const PHRASES: Record<Department, Record<Lang, string[]>> = {
+  kitchen: {
+    en: ['Bolognese, two', 'Chicken shish, three, frozen', 'Hummus', 'Chix salad for me', 'Lentil soup times four', 'Flour opened'],
+    tr: ['İki bolonez sos', 'Üç tavuk şiş dondurulmuş', 'Kuzu şiş iki', 'Mercimek çorbası dört tane', 'Cacık iki', 'Un açıldı'],
+  },
+  bar: {
+    en: ['Oat milk opened', 'Lime juice, two', 'Sugar syrup', 'Espresso martini batch', 'Mint, three'],
+    tr: ['Yulaf sütü açıldı', 'İki lime suyu', 'Şeker şurubu', 'Espresso martini bazı', 'Üç nane'],
+  },
 };
 
 export function Voice() {
   const { t, lang } = useT();
-  const products = useApp((s) => s.products);
+  const ws = useWorkspace();
+  const products = useWsProducts();
+  // What you speak is separate from the app language; the label is English either way.
+  const [spoken, setSpoken] = useState<Lang>(lang);
   const close = () => useUi.getState().set({ voiceOpen: false });
   const Ctor = useMemo(recognizerCtor, []);
   const recRef = useRef<Recognizer | null>(null);
@@ -66,16 +75,16 @@ export function Voice() {
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const phrases = useMemo(
-    () => PHRASES[lang].filter((ph) => parseVoiceCommand(ph, lang, vocab).productId),
-    [lang, vocab],
+    () => PHRASES[ws][spoken].filter((ph) => parseVoiceCommand(ph, spoken, vocab).productId),
+    [ws, spoken, vocab],
   );
 
   useEffect(() => () => recRef.current?.abort(), []);
 
   const best = (candidates: string[]): VoiceResult => {
-    const parsed = candidates.filter(Boolean).map((c) => parseVoiceCommand(c, lang, vocab));
+    const parsed = candidates.filter(Boolean).map((c) => parseVoiceCommand(c, spoken, vocab));
     parsed.sort((a, b) => Number(!!b.productId) - Number(!!a.productId) || b.confidence - a.confidence);
-    return parsed[0] ?? parseVoiceCommand('', lang, vocab);
+    return parsed[0] ?? parseVoiceCommand('', spoken, vocab);
   };
 
   const start = () => {
@@ -84,7 +93,7 @@ export function Voice() {
     setInterim('');
     setBlocked(false);
     const rec = new Ctor();
-    rec.lang = lang === 'tr' ? 'tr-TR' : 'en-GB';
+    rec.lang = spoken === 'tr' ? 'tr-TR' : 'en-GB';
     rec.interimResults = true;
     rec.continuous = true;
     rec.maxAlternatives = 3;
@@ -168,6 +177,28 @@ export function Voice() {
         <CloseButton onClick={close} label={t('common.close')} />
       </div>
 
+      <div className="voice-lang">
+        <span className="voice-lang-l">{t('voice.speak')}</span>
+        <Segmented<Lang>
+          value={spoken}
+          onChange={(l) => {
+            recRef.current?.abort();
+            setResult(null);
+            setInterim('');
+            setSpoken(l);
+          }}
+          style={{ width: 170 }}
+          options={[
+            { value: 'en', label: 'English' },
+            { value: 'tr', label: 'Türkçe' },
+          ]}
+        />
+      </div>
+      <div className="any-lang">
+        <Globe size={14} />
+        {t('voice.anyLanguage')}
+      </div>
+
       <div className="voice-center">
         <div className="transcript" aria-live="polite">
           {interim ? (
@@ -221,9 +252,7 @@ export function Voice() {
             >
               {product ? (
                 <button className="result-card" onClick={() => go(result)}>
-                  <span className="ps-emoji" style={{ '--c': cat?.color } as CSSProperties}>
-                    {product.emoji}
-                  </span>
+                  <Thumb className="ps-emoji" emoji={product.emoji} photo={product.photo} color={cat?.color} />
                   <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                     <span className="ps-name" style={{ display: 'block', fontSize: 18 }}>
                       {productName(product, lang)}
@@ -231,6 +260,9 @@ export function Voice() {
                     <span className="ps-sub" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <StorageIcon kind={result.storage ?? product.defaultStorage} size={13} />
                       {t(`storage.${result.storage ?? product.defaultStorage}`)}
+                    </span>
+                    <span className="label-says">
+                      {t('voice.labelSays')}: <b>{englishName(product).toUpperCase()}</b>
                     </span>
                   </span>
                   <span className="qty-badge">×{result.quantity}</span>

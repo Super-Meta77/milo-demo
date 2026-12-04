@@ -1,12 +1,13 @@
 import { motion } from 'motion/react';
 import { Sparkles, Square, TriangleExclamationPoint, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { firstName } from '../../data/demo';
 import { productName } from '../../domain/labels';
 import { calendarDayDiff } from '../../domain/time';
-import { useApp } from '../../state/appStore';
+import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
 import { CloseButton, Emblem } from '../components/primitives';
-import { greetingKey, useNow, useT } from '../hooks';
+import { greetingKey, useNow, useT, useWsLabels } from '../hooks';
 import { copies, expiringGroups, printedOn } from '../labelGroups';
 import { LabelRow } from './Today';
 
@@ -16,7 +17,8 @@ import { LabelRow } from './Today';
  */
 export function MorningBrief() {
   const { t, lang } = useT();
-  const labels = useApp((s) => s.labels);
+  const labels = useWsLabels();
+  const me = useApp(activeStaff);
   const products = useApp((s) => s.products);
   const tz = useApp((s) => s.settings.timeZone);
   const now = useNow(60_000);
@@ -47,7 +49,7 @@ export function MorningBrief() {
     yesterday.length ? t('brief.sumYesterday', { n: copies(yesterday) }) : null,
   ].filter((x): x is string => !!x);
 
-  const title = t('brief.title', { greeting: t(greetingKey(now, tz)) });
+  const title = t('brief.title', { greeting: t(greetingKey(now, tz)), name: me ? firstName(me.name) : 'Chef' });
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   useEffect(() => () => window.speechSynthesis?.cancel(), []);

@@ -1,13 +1,27 @@
 export type Lang = 'en' | 'tr';
 
-export type StorageKind = 'chilled' | 'frozen' | 'defrosted';
-export const STORAGE_KINDS: StorageKind[] = ['chilled', 'frozen', 'defrosted'];
+/** Kitchen and Bar run side by side: their own products, labels and look. */
+export type Department = 'kitchen' | 'bar';
+export const DEPARTMENTS: Department[] = ['kitchen', 'bar'];
 
-export type DurationUnit = 'hours' | 'days';
+/** Access follows the person, not the phone. Managers can work in both. */
+export type Role = 'kitchen' | 'bar' | 'manager';
+
+/** "Opened" is for packs and bottles: flour, syrups, oat milk. */
+export type StorageKind = 'chilled' | 'frozen' | 'defrosted' | 'opened';
+export const STORAGE_KINDS: StorageKind[] = ['chilled', 'frozen', 'defrosted', 'opened'];
+
+export type DurationUnit = 'hours' | 'days' | 'weeks' | 'months';
 export interface ShelfLife {
   amount: number;
   unit: DurationUnit;
 }
+
+/** What the date on the label means. Dry goods use best before, everything else use by. */
+export type DateKind = 'useBy' | 'bestBefore';
+
+/** Where an opened pack lives. */
+export type OpenedKeep = 'chilled' | 'ambient';
 
 /** The 14 allergens UK law requires businesses to declare. */
 export type AllergenId =
@@ -29,27 +43,27 @@ export type AllergenId =
 /** Every allergen must be explicitly set: there is no "blank". */
 export type AllergenState = 'contains' | 'free';
 
-export type CategoryId =
-  | 'sauces'
-  | 'meat'
-  | 'fish'
-  | 'veg'
-  | 'soups'
-  | 'dairy'
-  | 'bakery'
-  | 'desserts'
-  | 'prep';
+export type KitchenCategoryId = 'sauces' | 'prep' | 'meat' | 'dairy' | 'veg' | 'dry' | 'other';
+export type BarCategoryId = 'milk' | 'syrups' | 'juices' | 'garnish' | 'batches' | 'bardry' | 'drinks';
+export type CategoryId = KitchenCategoryId | BarCategoryId;
 
 export interface Product {
   id: string;
-  /** Name as the kitchen entered it. */
+  department: Department;
+  /** The English name: labels always print in English. */
   name: string;
-  /** Optional translations, used by the starter packs. */
+  /** Translations, so the team can find and say it in their language. */
   names?: Partial<Record<Lang, string>>;
   categoryId: CategoryId;
   emoji: string;
+  /** Optional small photo (a resized data URL kept on this device). */
+  photo?: string;
   shelfLife: Partial<Record<StorageKind, ShelfLife>>;
   defaultStorage: StorageKind;
+  /** Defaults to use by. */
+  dateKind?: DateKind;
+  /** Where it lives once opened. Defaults to chilled. */
+  openedKeep?: OpenedKeep;
   allergens: Partial<Record<AllergenId, AllergenState>>;
   /** Nicknames the team uses, for voice ("chix salad"). */
   aliases: string[];
@@ -61,9 +75,14 @@ export interface Staff {
   name: string;
   initials: string;
   color: string;
+  role: Role;
+  /** Four digits. A prototype keeps it on the device; a real build checks it on the server. */
+  pin: string;
+  /** Optional, and only with the person's agreement. Initials are used without it. */
+  photo?: string;
 }
 
-export type LabelSizeId = '40x30' | '40x40' | '50x40';
+export type LabelSizeId = '40x30' | '30x30' | '30x25' | '50x50';
 export type UseByRule = 'exact' | 'endOfDay';
 
 export interface KitchenSettings {
@@ -73,10 +92,17 @@ export interface KitchenSettings {
   showAllergens: boolean;
   useByRule: UseByRule;
   timeZone: string;
-  managerPin: string;
 }
 
 export type LabelStatus = 'queued' | 'printing' | 'printed' | 'failed' | 'uncertain';
+
+/** A labelled batch that went into a Smart Mix. */
+export interface MixPart {
+  id: string;
+  productName: string;
+  emoji: string;
+  useBy: number;
+}
 
 /**
  * One printed label design (a job of N identical copies).
@@ -85,14 +111,22 @@ export type LabelStatus = 'queued' | 'printing' | 'printed' | 'failed' | 'uncert
  */
 export interface LabelRecord {
   id: string;
+  department: Department;
   productId: string;
+  /** English: what the label says. */
   productName: string;
   productNames?: Partial<Record<Lang, string>>;
   emoji: string;
   categoryId: CategoryId;
   storage: StorageKind;
+  openedKeep?: OpenedKeep;
+  dateKind: DateKind;
   preppedAt: number;
   useBy: number;
+  /** The date printed on the pack, when staff entered one. */
+  packDate?: number;
+  /** Labelled batches this was made from (Smart Mix). */
+  mixFrom?: MixPart[];
   staffId: string;
   staffInitials: string;
   allergens: AllergenId[];

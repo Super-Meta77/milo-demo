@@ -96,6 +96,20 @@ export function addCalendarDays(ms: number, days: number, tz: string): number {
   );
 }
 
+/**
+ * Same clock time, N calendar months later. A day that doesn't exist in the
+ * target month falls back to its last day (31 Jan + 1 month = 28 or 29 Feb),
+ * so the date is never later than the shelf life allows.
+ */
+export function addCalendarMonths(ms: number, months: number, tz: string): number {
+  const w = toWall(ms, tz);
+  const first = new Date(Date.UTC(w.year, w.month - 1 + months, 1));
+  const year = first.getUTCFullYear();
+  const month = first.getUTCMonth() + 1;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return fromWall({ ...w, year, month, day: Math.min(w.day, lastDay) }, tz);
+}
+
 export function addHours(ms: number, hours: number): number {
   return ms + hours * HOUR;
 }

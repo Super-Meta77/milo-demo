@@ -1,73 +1,74 @@
-import { motion } from 'motion/react';
-import { useApp } from '../../state/appStore';
+import { ChefHat, LogOut, Martini } from 'lucide-react';
+import { workspacesFor } from '../../domain/access';
+import type { Department } from '../../domain/types';
+import { activeStaff, useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
-import { Avatar, Emblem, Sheet } from '../components/primitives';
-import { useT } from '../hooks';
+import { Avatar, Sheet } from '../components/primitives';
+import { useT, useWorkspace } from '../hooks';
 
-function StaffGrid({ onPicked }: { onPicked: () => void }) {
-  const staff = useApp((s) => s.staff);
-  const activeId = useApp((s) => s.activeStaffId);
-  const setActive = useApp((s) => s.setActiveStaff);
-  return (
-    <div className="staff-grid">
-      {staff.map((p, i) => (
-        <motion.button
-          key={p.id}
-          className={`staff-btn${p.id === activeId ? ' active' : ''}`}
-          onClick={() => {
-            setActive(p.id);
-            onPicked();
-          }}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.04 * i }}
-          whileTap={{ scale: 0.95 }}
-        >
-          <Avatar initials={p.initials} color={p.color} size="lg" />
-          <span className="n">{p.name}</span>
-        </motion.button>
-      ))}
-    </div>
-  );
+/** Switch a manager between Kitchen and Bar, without logging out. */
+export function switchWorkspace(ws: Department, t: (k: 'ws.switched', v: Record<string, string>) => string, name: string) {
+  if (useApp.getState().workspace === ws) return;
+  useUi.getState().resetForSession();
+  useApp.getState().setWorkspace(ws);
+  useUi.getState().showToast(t('ws.switched', { ws: name }), 'info');
 }
 
-/** First thing on shift: who is labelling. Their initials go on every label. */
-export function StaffGate() {
+/** Tap your avatar: who you are, where you can work, and log out. */
+export function AccountSheet() {
   const { t } = useT();
-  const kitchen = useApp((s) => s.settings.kitchenName);
+  const open = useUi((s) => s.accountOpen);
+  const me = useApp(activeStaff);
+  const ws = useWorkspace();
+  const close = () => useUi.getState().set({ accountOpen: false });
+  const logOut = () => {
+    useUi.getState().resetForSession();
+    useApp.getState().logOut();
+  };
+
   return (
-    <motion.div className="onb" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8 }}>
-        <Emblem />
-        <div>
-          <div className="eyebrow">{kitchen}</div>
-          <div style={{ fontWeight: 750, color: 'var(--text-2)', fontSize: 13 }}>{t('app.tagline')}</div>
+    <Sheet open={open && !!me} onClose={close} label={t('account.title')}>
+      {me && (
+        <div className="sheet-body" style={{ paddingTop: 10 }}>
+          <div className="account-head">
+            <Avatar initials={me.initials} color={me.color} photo={me.photo} size="xl" />
+            <div style={{ minWidth: 0 }}>
+              <div className="h2">{me.name}</div>
+              <div className="faint" style={{ fontWeight: 650, fontSize: 14, marginTop: 2 }}>
+                {t(`role.${me.role}`)} · {me.initials}
+              </div>
+            </div>
+          </div>
+
+          <div className="field">
+            <span className="lbl">{t('account.workspace')}</span>
+            <div className="ws-choice">
+              {workspacesFor(me.role).map((w) => (
+                <button
+                  key={w}
+                  className={`ws-pill ${w}${w === ws ? ' active' : ''}`}
+                  onClick={() => {
+                    switchWorkspace(w, t, t(`ws.${w}`));
+                    close();
+                  }}
+                  aria-pressed={w === ws}
+                >
+                  {w === 'bar' ? <Martini size={18} /> : <ChefHat size={18} />}
+                  {t(`ws.${w}`)}
+                </button>
+              ))}
+            </div>
+            <div className="hint" style={{ marginTop: 10 }}>
+              {t('account.accessNote')}
+            </div>
+          </div>
+
+          <button className="btn btn-secondary btn-block" style={{ margin: '18px 0 6px' }} onClick={logOut}>
+            <LogOut size={18} />
+            {t('account.switchUser')}
+          </button>
         </div>
-      </div>
-      <h1 className="h1" style={{ marginTop: 34 }}>
-        {t('staff.title')}
-      </h1>
-      <p className="onb-body" style={{ marginTop: 6 }}>
-        {t('staff.body')}
-      </p>
-      <StaffGrid onPicked={() => {}} />
-    </motion.div>
-  );
-}
-
-export function StaffSheet() {
-  const { t } = useT();
-  const open = useUi((s) => s.staffPickerOpen);
-  const close = () => useUi.getState().set({ staffPickerOpen: false });
-  return (
-    <Sheet open={open} onClose={close} label={t('staff.title')}>
-      <div className="sheet-body" style={{ paddingTop: 10 }}>
-        <h2 className="h2">{t('staff.title')}</h2>
-        <p className="muted" style={{ margin: '4px 0 0', fontSize: 14, fontWeight: 600 }}>
-          {t('staff.body')}
-        </p>
-        <StaffGrid onPicked={close} />
-      </div>
+      )}
     </Sheet>
   );
 }

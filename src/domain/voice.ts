@@ -62,10 +62,12 @@ const FILLERS: Record<Lang, Set<string>> = {
     'print', 'prints', 'printing', 'label', 'labels', 'sticker', 'stickers', 'please', 'milo',
     'can', 'could', 'would', 'you', 'give', 'me', 'us', 'i', 'need', 'want', 'some', 'of', 'the',
     'a', 'an', 'make', 'lets', 'hey', 'ok', 'okay', 'x', 'times', 'copies', 'copy', 'and', 'thanks',
+    'new', 'bottle', 'bottles', 'jar', 'jars', 'pack', 'packet', 'carton', 'just',
   ]),
   tr: new Set([
     'yazdir', 'bas', 'etiket', 'etiketi', 'etiketler', 'etiketleri', 'lutfen', 'milo', 'tane',
     'adet', 'bana', 'icin', 'misin', 'mi', 'tamam', 'hey', 'sagol', 've',
+    'yeni', 'sise', 'siseyi', 'kavanoz', 'kavanozu', 'paket', 'paketi', 'kutu', 'kutuyu', 'simdi',
   ]),
 };
 
@@ -74,11 +76,13 @@ const STORAGE_WORDS: Record<Lang, Record<string, StorageKind>> = {
     frozen: 'frozen', freezer: 'frozen', freeze: 'frozen',
     defrosted: 'defrosted', defrost: 'defrosted', defrosting: 'defrosted', thawed: 'defrosted', thaw: 'defrosted',
     chilled: 'chilled', fridge: 'chilled', chill: 'chilled',
+    opened: 'opened', open: 'opened', opening: 'opened',
   },
   tr: {
     donmus: 'frozen', dondurulmus: 'frozen', dondurucu: 'frozen', derin: 'frozen',
     cozulmus: 'defrosted', cozdurulmus: 'defrosted', cozulen: 'defrosted',
     soguk: 'chilled', sogukta: 'chilled', buzdolabi: 'chilled', sogutulmus: 'chilled',
+    acilmis: 'opened', acik: 'opened', acildi: 'opened', actim: 'opened', acilan: 'opened',
   },
 };
 

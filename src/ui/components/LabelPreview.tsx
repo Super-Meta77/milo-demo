@@ -9,6 +9,7 @@ import { useFontsReady } from '../hooks';
 /**
  * The label exactly as the printer will print it: drawn at 8 dots per mm,
  * thresholded to black and white, then scaled up crisply for the screen.
+ * Always English, whatever language the app is in.
  */
 export function LabelPreview({
   record,
@@ -23,13 +24,12 @@ export function LabelPreview({
   sizeId?: LabelSizeId;
   className?: string;
 }) {
-  const lang = useApp((s) => s.settings.lang);
   const tz = useApp((s) => s.settings.timeZone);
   const settingsSize = useApp((s) => s.settings.labelSize);
   const size = LABEL_SIZES[sizeId ?? settingsSize];
   const ready = useFontsReady();
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useMemo(() => labelView(record, lang, tz, { reprint }), [record, lang, tz, reprint]);
+  const view = useMemo(() => labelView(record, tz, { reprint }), [record, tz, reprint]);
 
   useEffect(() => {
     if (!ready || !ref.current) return;
@@ -47,7 +47,7 @@ export function LabelPreview({
   const height = Math.round((width * size.heightDots) / size.widthDots);
   return (
     <div className={className} style={{ width, height }}>
-      <canvas ref={ref} aria-label={`${view.title}, ${view.useByLabel} ${view.useByDay} ${view.useByDate}`} role="img" />
+      <canvas ref={ref} aria-label={`${view.title}, ${view.dateLabel} ${view.day} ${view.date} ${view.time}`} role="img" />
     </div>
   );
 }

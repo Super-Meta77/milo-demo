@@ -142,10 +142,41 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
   );
 }
 
-export function Avatar({ initials, color, size }: { initials: string; color: string; size?: 'sm' | 'lg' }) {
+export function Avatar({
+  initials,
+  color,
+  size,
+  photo,
+}: {
+  initials: string;
+  color: string;
+  size?: 'sm' | 'lg' | 'xl';
+  photo?: string;
+}) {
   return (
-    <span className={`avatar${size ? ` ${size}` : ''}`} style={{ '--c': color } as CSSProperties}>
-      {initials}
+    <span className={`avatar${size ? ` ${size}` : ''}${photo ? ' has-photo' : ''}`} style={{ '--c': color } as CSSProperties}>
+      {photo ? <img src={photo} alt="" /> : initials}
+    </span>
+  );
+}
+
+/** A product's photo when it has one, otherwise its emoji on the category colour. */
+export function Thumb({
+  emoji,
+  photo,
+  color,
+  className = 'row-emoji',
+  style,
+}: {
+  emoji: string;
+  photo?: string;
+  color?: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <span className={`${className}${photo ? ' has-photo' : ''}`} style={{ '--c': color ?? '#888', ...style } as CSSProperties} aria-hidden>
+      {photo ? <img src={photo} alt="" /> : emoji}
     </span>
   );
 }

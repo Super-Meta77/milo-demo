@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Bluetooth, Check, MonitorSmartphone } from 'lucide-react';
+import { ArrowLeft, Bluetooth, Check, ChefHat, Martini, MonitorSmartphone } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { DEMO_PACKS, PACKS } from '../../data/packs';
+import { DEMO_PACKS, packsFor } from '../../data/packs';
 import { computeUseBy } from '../../domain/shelfLife';
 import { toMinute } from '../../domain/time';
 import type { Lang, LabelRecord } from '../../domain/types';
@@ -20,11 +20,13 @@ function sample(id: string, en: string, tr: string, emoji: string, hoursAgo: num
   return {
     id,
     productId: id,
+    department: 'kitchen',
     productName: en,
     productNames: { en, tr },
     emoji,
     categoryId: 'meat',
     storage: 'chilled',
+    dateKind: 'useBy',
     preppedAt,
     useBy: computeUseBy(preppedAt, { amount: 2, unit: 'days' }, 'exact', 'Europe/London'),
     staffId: staff,
@@ -51,7 +53,7 @@ export function Onboarding() {
   const updateSettings = useApp((s) => s.updateSettings);
   const [step, setStep] = useState<Step>('welcome');
   const [name, setName] = useState('');
-  const [packs, setPacks] = useState<string[]>(['turkish']);
+  const [packs, setPacks] = useState<string[]>(['turkish', 'drystore', 'bar']);
   const conn = usePrinter((s) => s.conn);
   const driverKind = usePrinter((s) => s.driverKind);
   const printerError = usePrinter((s) => s.error);
@@ -206,25 +208,33 @@ export function Onboarding() {
                 <p className="onb-body" style={{ marginTop: 6 }}>
                   {t('setup.packsBody')}
                 </p>
-                <div className="pack-grid">
-                  {PACKS.map((p) => {
-                    const on = packs.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        className={`pack${on ? ' active' : ''}`}
-                        onClick={() => setPacks(on ? packs.filter((x) => x !== p.id) : [...packs, p.id])}
-                        aria-pressed={on}
-                      >
-                        <span className="e">{p.emoji}</span>
-                        <span className="t">{p.names[lang]}</span>
-                        <span className="s">{p.blurb[lang]}</span>
-                        <span className="s">{t('setup.items', { n: p.products.length })}</span>
-                        <span className="tick">{on && <Check size={14} strokeWidth={3.2} />}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                {(['kitchen', 'bar'] as const).map((ws) => (
+                  <div key={ws}>
+                    <div className="pack-group">
+                      {ws === 'bar' ? <Martini size={15} /> : <ChefHat size={15} />}
+                      {t(`ws.${ws}`)}
+                    </div>
+                    <div className="pack-grid">
+                      {packsFor(ws).map((p) => {
+                        const on = packs.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            className={`pack${on ? ' active' : ''}`}
+                            onClick={() => setPacks(on ? packs.filter((x) => x !== p.id) : [...packs, p.id])}
+                            aria-pressed={on}
+                          >
+                            <span className="e">{p.emoji}</span>
+                            <span className="t">{p.names[lang]}</span>
+                            <span className="s">{p.blurb[lang]}</span>
+                            <span className="s">{t('setup.items', { n: p.products.length })}</span>
+                            <span className="tick">{on && <Check size={14} strokeWidth={3.2} />}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
                 <div className="onb-actions">
                   <button className="btn btn-primary btn-lg btn-block" disabled={!packs.length} onClick={() => setStep('printer')}>
                     {t('common.continue')}
@@ -249,7 +259,7 @@ export function Onboarding() {
                     }}
                     style={driverKind === 'zebra' ? { borderColor: 'var(--green)' } : undefined}
                   >
-                    <span className="ic" style={{ background: 'rgba(94,196,242,.12)', color: 'var(--blue)' }}>
+                    <span className="ic" style={{ background: 'color-mix(in srgb, var(--blue) 14%, transparent)', color: 'var(--blue)' }}>
                       <Bluetooth size={22} />
                     </span>
                     <span style={{ flex: 1 }}>
@@ -266,7 +276,7 @@ export function Onboarding() {
                     }}
                     style={driverKind === 'demo' ? { borderColor: 'var(--green)' } : undefined}
                   >
-                    <span className="ic" style={{ background: 'rgba(134,214,92,.12)', color: 'var(--green)' }}>
+                    <span className="ic" style={{ background: 'color-mix(in srgb, var(--green) 14%, transparent)', color: 'var(--green)' }}>
                       <MonitorSmartphone size={22} />
                     </span>
                     <span style={{ flex: 1 }}>

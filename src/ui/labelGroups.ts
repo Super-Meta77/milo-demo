@@ -42,3 +42,29 @@ export function printedOn(labels: LabelRecord[], now: number, tz: string, dayOff
 export function copies(list: LabelRecord[]): number {
   return list.reduce((n, l) => n + l.quantity, 0);
 }
+
+export type RiskLevel = 'low' | 'medium' | 'high';
+
+export interface Risk {
+  level: RiskLevel;
+  /** Where the thermometer reads, 0 to 1. */
+  score: number;
+}
+
+const BANDS: Record<RiskLevel, [number, number]> = { low: [0.1, 0.3], medium: [0.4, 0.64], high: [0.74, 0.97] };
+
+/**
+ * One reading for the thermometer. Anything past its date is high risk,
+ * anything due today is medium; within each band the mercury rises with
+ * how much of what's labelled is close to its date.
+ */
+export function riskFrom(g: ExpiringGroups): Risk {
+  const exp = copies(g.expired);
+  const today = copies(g.today);
+  const tomorrow = copies(g.tomorrow);
+  const total = exp + today + tomorrow + copies(g.later);
+  const level: RiskLevel = exp > 0 ? 'high' : today > 0 ? 'medium' : 'low';
+  const pressure = total ? Math.min(1, ((exp + today * 0.6 + tomorrow * 0.25) / total) * 1.5) : 0;
+  const [lo, hi] = BANDS[level];
+  return { level, score: lo + (hi - lo) * pressure };
+}
