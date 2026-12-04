@@ -1,5 +1,22 @@
 import { motion } from 'motion/react';
-import { BookOpen, ChevronLeft, ChevronRight, Headset, History, Info, LayoutGrid, Lock, Package, Plus, RotateCcw, Search, Store, Tag, Users, X } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  Info,
+  LayoutGrid,
+  Lock,
+  LogOut,
+  Package,
+  Plus,
+  RotateCcw,
+  Search,
+  Store,
+  Tag,
+  Users,
+  X,
+} from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { packsFor } from '../../data/packs';
 import { isManager } from '../../domain/access';
@@ -12,24 +29,26 @@ import type { StringKey } from '../../i18n/strings';
 import { LABEL_SIZE_IDS, LABEL_SIZES } from '../../printing/labelSizes';
 import { activeStaff, useApp } from '../../state/appStore';
 import { usePrinter } from '../../state/printerStore';
-import { useSupport } from '../../state/supportStore';
 import { useUi, type ManagePage } from '../../state/uiStore';
-import { openSupport, resetSupport } from '../../support/chat';
+import { resetSupport } from '../../support/chat';
 import { StorageIcon } from '../components/bits';
 import { Avatar, Segmented, Switch, Thumb } from '../components/primitives';
 import { useCategory, useNow, useT, useWorkspace, useWsCategories, useWsProducts, whenText } from '../hooks';
 import { rememberPrinter } from '../printerPref';
+import { requireManager } from './Categories';
+import { PrinterPage } from './PrinterScreen';
 
 const go = (managePage: ManagePage | null) => useUi.getState().set({ managePage });
 
 const LANG_NAME: Record<Lang, string> = { en: 'English', tr: 'Türkçe' };
 
 /**
- * Manage: a menu that fits on one screen, and a page for each part. Long lists
- * (products, team, categories) live on their own page with a small Add button
- * in its header, so nothing here scrolls for screens on end.
+ * Settings: a menu that fits on one screen, and a page for each part. Everyone
+ * gets Switch user; the manager pages (products, team, labels…) need a manager
+ * or a manager's PIN. The printer page opens from the printer button in the
+ * top bar, which also has Kitchen or Bar and WhatsApp.
  */
-export function Manage() {
+export function Settings() {
   const page = useUi((s) => s.managePage);
   const screen = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
@@ -49,6 +68,7 @@ export function Manage() {
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}
       >
+        {page === 'printer' && <PrinterPage head={<PrinterHead />} />}
         {page === 'venue' && <VenuePage />}
         {page === 'labels' && <LabelsPage />}
         {page === 'products' && <ProductsPage />}
@@ -75,7 +95,8 @@ function Menu() {
   const packs = useApp((s) => s.packs);
   const last = useApp((s) => s.audit[0]);
   const me = useApp(activeStaff);
-  const unread = useSupport((s) => s.teamUnread);
+  const unlocked = useUi((s) => s.managerUnlocked);
+  const manager = isManager(me) || unlocked;
   const now = useNow(60_000);
   const menus = packsFor(ws);
   const roles = (['manager', 'kitchen', 'bar'] as const)
@@ -88,74 +109,86 @@ function Menu() {
     t(settings.showAllergens ? 'manage.allergensOn' : 'manage.allergensOff'),
     t(settings.useByRule === 'exact' ? 'kitchen.useByExact' : 'kitchen.useByEnd'),
   ].join(' · ');
+  const logOut = () => {
+    useUi.getState().resetForSession();
+    useApp.getState().logOut();
+  };
 
   return (
     <>
-      <div className="page-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h1 className="h1">{t('kitchen.title')}</h1>
-        {!isManager(me) && (
-          <button className="btn btn-secondary btn-sm" onClick={() => useUi.getState().set({ managerUnlocked: false, managePage: null })}>
-            <Lock size={15} />
-            {t('kitchen.lock')}
+      <div className="page-head">
+        <h1 className="h1">{t('settings.title')}</h1>
+      </div>
+
+      {me && (
+        <div className="me-card">
+          <Avatar initials={me.initials} color={me.color} photo={me.photo} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="n">{me.name}</div>
+            <div className="r">{t(`role.${me.role}`)}</div>
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={logOut}>
+            <LogOut size={16} />
+            {t('account.switchUser')}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div className="group-h">{t('manage.groupVenue')}</div>
-      <div className="list">
-        <MenuRow icon={<Store size={21} />} color="#6DBF4B" title={settings.kitchenName || t('kitchen.kitchenName')} sub={LANG_NAME[settings.lang]} onClick={() => go('venue')} />
-        <MenuRow icon={<Tag size={21} />} color="#5EB8E8" title={t('kitchen.labelsSection')} sub={labels} onClick={() => go('labels')} />
-      </div>
-
-      <div className="group-h">
-        {t('manage.groupMenu')} · {t(`ws.${ws}`)}
-      </div>
-      <div className="list">
-        <MenuRow icon={<Package size={21} />} color="#F2A93B" title={t('kitchen.products')} sub={t('manage.productsSub')} count={products.length} onClick={() => go('products')} />
-        <MenuRow
-          icon={<LayoutGrid size={21} />}
-          color="#9B84E8"
-          title={t('kitchen.categories')}
-          sub={cats.map((c) => c.names[lang]).join(', ')}
-          count={cats.length}
-          onClick={() => go('categories')}
-        />
-        <MenuRow
-          icon={<BookOpen size={21} />}
-          color="#C9935E"
-          title={t('kitchen.packs')}
-          sub={t('manage.menusAdded', { n: menus.filter((p) => packs.includes(p.id)).length, total: menus.length })}
-          onClick={() => go('menus')}
-        />
-      </div>
-
-      <div className="group-h">{t('manage.groupTeam')}</div>
-      <div className="list">
-        <MenuRow icon={<Users size={21} />} color="#E47FC4" title={t('kitchen.team')} sub={roles} count={staff.length} onClick={() => go('team')} />
-        <MenuRow
-          icon={<History size={21} />}
-          color="#3FBFA0"
-          title={t('kitchen.changeLog')}
-          sub={last ? t(last.key as StringKey, last.vars) : t('kitchen.changeLogEmpty')}
-          end={last ? <span className="menu-when">{whenText(last.at, now, lang, settings.timeZone)}</span> : undefined}
-          onClick={() => go('log')}
-        />
-      </div>
-
-      <div className="group-h">{t('manage.groupHelp')}</div>
-      <div className="list">
-        <MenuRow
-          icon={<Headset size={21} />}
-          color="#5EB8E8"
-          title={t('support.title')}
-          sub={t('manage.helpSub')}
-          end={unread > 0 ? <span className="count-badge">{unread}</span> : undefined}
-          onClick={() => openSupport('hub')}
-        />
-        <MenuRow icon={<Info size={21} />} color="#9AA39D" title={t('kitchen.about')} sub={t('manage.aboutSub')} onClick={() => go('about')} />
-      </div>
+      {manager ? (
+        <>
+          <div className="group-h" style={{ display: 'flex', alignItems: 'center' }}>
+            <span style={{ flex: 1 }}>{t('settings.groupManager')}</span>
+            {!isManager(me) && (
+              <button className="btn btn-ghost btn-sm" style={{ height: 30 }} onClick={() => useUi.getState().set({ managerUnlocked: false, managePage: null })}>
+                <Lock size={14} />
+                {t('kitchen.lock')}
+              </button>
+            )}
+          </div>
+          <div className="list">
+            <MenuRow icon={<Package size={19} />} color="#F2A93B" title={t('kitchen.products')} sub={t('manage.productsSub')} count={products.length} onClick={() => go('products')} />
+            <MenuRow
+              icon={<LayoutGrid size={19} />}
+              color="#9B84E8"
+              title={t('kitchen.categories')}
+              sub={cats.map((c) => c.names[lang]).join(', ')}
+              count={cats.length}
+              onClick={() => go('categories')}
+            />
+            <MenuRow icon={<Users size={19} />} color="#E47FC4" title={t('kitchen.team')} sub={roles} count={staff.length} onClick={() => go('team')} />
+            <MenuRow icon={<Tag size={19} />} color="#5EB8E8" title={t('kitchen.labelsSection')} sub={labels} onClick={() => go('labels')} />
+            <MenuRow icon={<Store size={19} />} color="#6DBF4B" title={settings.kitchenName || t('kitchen.kitchenName')} sub={`${t('manage.venue')} · ${LANG_NAME[settings.lang]}`} onClick={() => go('venue')} />
+            <MenuRow
+              icon={<BookOpen size={19} />}
+              color="#C9935E"
+              title={t('kitchen.packs')}
+              sub={t('manage.menusAdded', { n: menus.filter((p) => packs.includes(p.id)).length, total: menus.length })}
+              onClick={() => go('menus')}
+            />
+            <MenuRow
+              icon={<History size={19} />}
+              color="#3FBFA0"
+              title={t('kitchen.changeLog')}
+              sub={last ? t(last.key as StringKey, last.vars) : t('kitchen.changeLogEmpty')}
+              end={last ? <span className="menu-when">{whenText(last.at, now, lang, settings.timeZone)}</span> : undefined}
+              onClick={() => go('log')}
+            />
+            <MenuRow icon={<Info size={19} />} color="#9AA39D" title={t('kitchen.about')} sub={t('manage.aboutSub')} onClick={() => go('about')} />
+          </div>
+        </>
+      ) : (
+        <div className="list" style={{ marginTop: 18 }}>
+          {/* The PIN unlocks the manager rows right here. */}
+          <MenuRow icon={<Lock size={19} />} color="#9AA39D" title={t('settings.managerRow')} sub={t('settings.managerRowSub')} onClick={() => requireManager(() => undefined)} />
+        </div>
+      )}
     </>
   );
+}
+
+function PrinterHead() {
+  const { t } = useT();
+  return <PageHead title={t('printer.title')} />;
 }
 
 function MenuRow({
@@ -499,6 +532,8 @@ function MenusPage() {
 function TeamPage() {
   const { t } = useT();
   const staff = useApp((s) => s.staff);
+  const staffPin = useApp((s) => !!s.settings.staffPin);
+  const updateSettings = useApp((s) => s.updateSettings);
   return (
     <>
       <PageHead
@@ -506,7 +541,16 @@ function TeamPage() {
         sub={t('kitchen.staffCount', { n: staff.length })}
         add={{ label: t('kitchen.addStaff'), run: () => useUi.getState().set({ staffEditor: { staffId: null } }) }}
       />
-      <div className="list" style={{ marginTop: 6 }}>
+      <div className="card" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 750 }}>{t('team.staffPin')}</div>
+          <div className="faint" style={{ fontSize: 13, fontWeight: 600 }}>
+            {t('team.staffPinHint')}
+          </div>
+        </div>
+        <Switch on={staffPin} onChange={(v) => updateSettings({ staffPin: v }, true)} label={t('team.staffPin')} />
+      </div>
+      <div className="list" style={{ marginTop: 12 }}>
         {staff.map((s) => (
           <button key={s.id} className="row" onClick={() => useUi.getState().set({ staffEditor: { staffId: s.id } })}>
             <Avatar initials={s.initials} color={s.color} photo={s.photo} />

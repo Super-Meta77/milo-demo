@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import type { CategoryId, StorageKind } from '../domain/types';
 
-export type Tab = 'labels' | 'today' | 'printer' | 'manage';
+/** Home and History sit in the bottom bar; Settings opens from the gear in the top bar. */
+export type Tab = 'home' | 'history' | 'settings';
 
-/** A page inside Manage; null is its menu. */
-export type ManagePage = 'venue' | 'labels' | 'products' | 'categories' | 'menus' | 'team' | 'log' | 'about';
+/** A page inside Settings; null is its menu. */
+export type ManagePage = 'printer' | 'venue' | 'labels' | 'products' | 'categories' | 'menus' | 'team' | 'log' | 'about';
 
+/** The colour tiles on History filter its list. */
 export type TodayFilter = 'all' | 'expired' | 'today' | 'tomorrow' | 'printed';
 
 export interface PrintSheetState {
@@ -18,7 +20,7 @@ export interface PrintSheetState {
 interface Toast {
   id: number;
   text: string;
-  tone: 'ok' | 'warn' | 'info';
+  tone: 'ok' | 'warn' | 'info' | 'busy';
   /** One button on the toast, e.g. Undo. */
   action?: ToastAction;
 }
@@ -46,6 +48,8 @@ export interface CategoryEditorState {
 
 interface UiState {
   tab: Tab;
+  /** Goes up on every tap of Home, so Home starts again from its top. */
+  homeTick: number;
   /** null: the category tiles; otherwise that category's products. */
   category: CategoryId | 'all' | null;
   search: string;
@@ -53,8 +57,8 @@ interface UiState {
   printSheet: PrintSheetState | null;
   labelDetailId: string | null;
   voiceOpen: boolean;
+  /** The morning brief, opened from its card at the bottom of History. */
   briefOpen: boolean;
-  accountOpen: boolean;
   managerUnlocked: boolean;
   managePage: ManagePage | null;
   /** categoryId pre-selects a category for a new product. */
@@ -63,42 +67,58 @@ interface UiState {
   categoryEditor: CategoryEditorState | null;
   /** Asking for a manager PIN before a manager-only step; `then` runs once it's right. */
   managerGate: { then: () => void } | null;
-  /** Help & support, open on one of its views. */
+  /** Parked: in-app Help & support (support is WhatsApp only for now). */
   support: SupportState | null;
   /** The open packs list, optionally for one category. */
   openPacks: { categoryId?: string } | null;
   toast: Toast | null;
 
   setTab(t: Tab): void;
-  set(patch: Partial<Omit<UiState, 'setTab' | 'set' | 'showToast' | 'resetForSession'>>): void;
+  /** Home, from anywhere: every sheet closes and the category tiles show, from the top. */
+  goHome(): void;
+  /** Settings → Printer, from the printer dot or a print that needs a hand. */
+  openPrinter(): void;
+  set(patch: Partial<Omit<UiState, 'setTab' | 'goHome' | 'openPrinter' | 'set' | 'showToast' | 'resetForSession'>>): void;
   showToast(text: string, tone?: Toast['tone'], action?: ToastAction): void;
-  /** Back to a clean home screen, after a log-in or a Kitchen⇄Bar switch. */
+  /** Back to a clean home screen, after a log-in. */
   resetForSession(): void;
 }
 
-export const useUi = create<UiState>()((set) => ({
-  tab: 'labels',
-  category: null,
-  search: '',
-  todayFilter: 'all',
+/** Every sheet and overlay closed. */
+const CLOSED = {
   printSheet: null,
   labelDetailId: null,
   voiceOpen: false,
   briefOpen: false,
-  accountOpen: false,
-  managerUnlocked: false,
-  managePage: null,
   productEditor: null,
   staffEditor: null,
   categoryEditor: null,
   managerGate: null,
   support: null,
   openPacks: null,
+} as const;
+
+export const useUi = create<UiState>()((set) => ({
+  tab: 'home',
+  homeTick: 0,
+  category: null,
+  search: '',
+  todayFilter: 'all',
+  ...CLOSED,
+  managerUnlocked: false,
+  managePage: null,
   toast: null,
 
   setTab(tab) {
-    // Tapping Manage while on it goes back to its menu.
-    set((s) => (s.tab === tab && tab === 'manage' ? { managePage: null } : { tab }));
+    if (tab === 'home') return useUi.getState().goHome();
+    // The gear always opens the Settings menu.
+    set(tab === 'settings' ? { tab, managePage: null } : { tab });
+  },
+  goHome() {
+    set((s) => ({ ...CLOSED, tab: 'home', category: null, search: '', homeTick: s.homeTick + 1 }));
+  },
+  openPrinter() {
+    set({ ...CLOSED, tab: 'settings', managePage: 'printer' });
   },
   set(patch) {
     set(patch);
@@ -110,24 +130,15 @@ export const useUi = create<UiState>()((set) => ({
     setTimeout(() => set((s) => (s.toast?.id === id ? { toast: null } : s)), action ? 5000 : 2400);
   },
   resetForSession() {
-    set({
-      tab: 'labels',
+    set((s) => ({
+      ...CLOSED,
+      tab: 'home',
+      homeTick: s.homeTick + 1,
       category: null,
       search: '',
       todayFilter: 'all',
-      printSheet: null,
-      labelDetailId: null,
-      voiceOpen: false,
-      briefOpen: false,
-      accountOpen: false,
       managerUnlocked: false,
       managePage: null,
-      productEditor: null,
-      staffEditor: null,
-      categoryEditor: null,
-      managerGate: null,
-      support: null,
-      openPacks: null,
-    });
+    }));
   },
 }));

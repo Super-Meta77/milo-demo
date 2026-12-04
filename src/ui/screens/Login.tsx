@@ -12,6 +12,16 @@ import { useT } from '../hooks';
 
 type Step = { kind: 'ws' } | { kind: 'who'; ws: Department } | { kind: 'pin'; ws: Department; staffId: string };
 
+/** Staff start with a tap on their name; managers (and staff, if a manager asks for it) enter a PIN. */
+function needsPin(person: Staff, staffPin: boolean | undefined): boolean {
+  return person.role === 'manager' || !!staffPin;
+}
+
+function logInNow(person: Staff, ws: Department) {
+  useUi.getState().resetForSession();
+  useApp.getState().logIn(person.id, ws);
+}
+
 const slide = {
   initial: { opacity: 0, x: 26 },
   animate: { opacity: 1, x: 0 },
@@ -20,16 +30,28 @@ const slide = {
 };
 
 /**
- * Start of a shift: pick Kitchen or Bar, tap your name, enter your PIN.
- * Each person sees only the workspaces their account allows.
+ * Start of a shift: tap your name (managers then enter their PIN).
+ * Kitchen or Bar is asked once, the first time this phone is used; after that
+ * Milo remembers it and a manager changes it in Settings.
  */
 export function Login() {
-  const [step, setStep] = useState<Step>({ kind: 'ws' });
-  const setWorkspace = useApp((s) => s.setWorkspace);
+  const chosen = useApp((s) => s.workspaceChosen);
+  const current = useApp((s) => s.workspace);
+  const [step, setStep] = useState<Step>(() => (chosen ? { kind: 'who', ws: current } : { kind: 'ws' }));
+  // Back from the names to Kitchen or Bar, only while the choice is being made.
+  const [askedWs] = useState(!chosen);
+  const chooseWorkspace = useApp((s) => s.chooseWorkspace);
+  const staffPin = useApp((s) => s.settings.staffPin);
 
   const pickWs = (ws: Department) => {
-    setWorkspace(ws);
+    chooseWorkspace(ws);
     setStep({ kind: 'who', ws });
+  };
+  const pickPerson = (ws: Department, id: string) => {
+    const person = useApp.getState().staff.find((x) => x.id === id);
+    if (!person) return;
+    if (needsPin(person, staffPin)) setStep({ kind: 'pin', ws, staffId: id });
+    else logInNow(person, ws);
   };
 
   return (
@@ -42,7 +64,7 @@ export function Login() {
         )}
         {step.kind === 'who' && (
           <motion.div key={`who-${step.ws}`} {...slide} className="login-step">
-            <ChoosePerson ws={step.ws} onBack={() => setStep({ kind: 'ws' })} onPick={(id) => setStep({ kind: 'pin', ws: step.ws, staffId: id })} />
+            <ChoosePerson ws={step.ws} onBack={askedWs ? () => setStep({ kind: 'ws' }) : undefined} onPick={(id) => pickPerson(step.ws, id)} />
           </motion.div>
         )}
         {step.kind === 'pin' && (
@@ -82,10 +104,10 @@ function ChooseWorkspace({ onPick }: { onPick: (ws: Department) => void }) {
         />
       </div>
       <h1 className="h1" style={{ marginTop: 28 }}>
-        {t('login.title')}
+        {t('login.phoneTitle')}
       </h1>
       <p className="onb-body" style={{ marginTop: 6 }}>
-        {t('login.body')}
+        {t('login.phoneBody')}
       </p>
       <div className="ws-cards">
         {(['kitchen', 'bar'] as const).map((ws, i) => (
@@ -138,7 +160,7 @@ function WorkspaceCard({ ws, people, delay, onClick }: { ws: Department; people:
   );
 }
 
-function ChoosePerson({ ws, onBack, onPick }: { ws: Department; onBack: () => void; onPick: (id: string) => void }) {
+function ChoosePerson({ ws, onBack, onPick }: { ws: Department; onBack?: () => void; onPick: (id: string) => void }) {
   const { t } = useT();
   const staff = useApp((s) => s.staff);
   const people = useMemo(() => staffFor(staff, ws), [staff, ws]);
@@ -178,8 +200,7 @@ function EnterPin({ ws, staffId, onBack }: { ws: Department; staffId: string; on
   if (!person) return null;
   const enter = (pin: string) => {
     if (!checkPin(person, pin)) return false;
-    useUi.getState().resetForSession();
-    useApp.getState().logIn(person.id, ws);
+    logInNow(person, ws);
     return true;
   };
   return (
@@ -197,17 +218,37 @@ function EnterPin({ ws, staffId, onBack }: { ws: Department; staffId: string; on
   );
 }
 
-function LoginTop({ ws, onBack }: { ws: Department; onBack: () => void }) {
-  const { t } = useT();
+function LoginTop({ ws, onBack }: { ws: Department; onBack?: () => void }) {
+  const { t, lang } = useT();
+  const kitchen = useApp((s) => s.settings.kitchenName);
+  const updateSettings = useApp((s) => s.updateSettings);
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <button className="icon-btn" onClick={onBack} aria-label={t('common.back')}>
-        <ArrowLeft size={20} />
-      </button>
-      <span className="ws-badge">
-        <span className="ws-ic">{ws === 'bar' ? <Martini size={15} strokeWidth={2.4} /> : <ChefHat size={15} strokeWidth={2.4} />}</span>
-        {t(`ws.${ws}`)}
-      </span>
+      {onBack ? (
+        <button className="icon-btn" onClick={onBack} aria-label={t('common.back')}>
+          <ArrowLeft size={20} />
+        </button>
+      ) : (
+        <Emblem />
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {!onBack && <div className="login-venue">{kitchen}</div>}
+        <span className="ws-badge" style={onBack ? undefined : { height: 26, marginTop: 2, fontSize: 12 }}>
+          <span className="ws-ic" style={onBack ? undefined : { width: 18, height: 18 }}>
+            {ws === 'bar' ? <Martini size={onBack ? 15 : 12} strokeWidth={2.4} /> : <ChefHat size={onBack ? 15 : 12} strokeWidth={2.4} />}
+          </span>
+          {t(`ws.${ws}`)}
+        </span>
+      </div>
+      <Segmented<Lang>
+        value={lang}
+        onChange={(l) => updateSettings({ lang: l })}
+        style={{ width: 104 }}
+        options={[
+          { value: 'en', label: 'EN' },
+          { value: 'tr', label: 'TR' },
+        ]}
+      />
     </div>
   );
 }

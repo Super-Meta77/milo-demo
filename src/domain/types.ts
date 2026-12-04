@@ -111,6 +111,8 @@ export interface KitchenSettings {
   showAllergens: boolean;
   useByRule: UseByRule;
   timeZone: string;
+  /** Staff log in with a PIN too. Off: they tap their name; managers always use a PIN. */
+  staffPin?: boolean;
 }
 
 export type LabelStatus = 'queued' | 'printing' | 'printed' | 'failed' | 'uncertain';

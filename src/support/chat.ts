@@ -162,7 +162,7 @@ export function resetSupport(): void {
 
 export function openSupport(view: 'hub' | 'ai' | 'team' = 'hub', opts: { ask?: string; draft?: string } = {}): void {
   if (view === 'team') useSupport.getState().set({ teamUnread: 0 });
-  useUi.getState().set({ support: { view, ...opts }, accountOpen: false });
+  useUi.getState().set({ support: { view, ...opts } });
 }
 
 export function openWhatsApp(question = ''): void {

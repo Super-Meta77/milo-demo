@@ -36,6 +36,8 @@ interface AppState {
   activeStaffId: string | null;
   /** Kitchen or Bar: what this phone is showing. */
   workspace: Department;
+  /** Kitchen or Bar is picked once, on this phone's first log-in; after that a manager changes it in Settings. */
+  workspaceChosen: boolean;
   labels: LabelRecord[];
   usage: Record<string, number>;
   audit: AuditEntry[];
@@ -46,6 +48,8 @@ interface AppState {
   logOut(): void;
   /** Only managers move between Kitchen and Bar. */
   setWorkspace(ws: Department): void;
+  /** First log-in on this phone: Kitchen or Bar, remembered from then on. */
+  chooseWorkspace(ws: Department): void;
   updateSettings(patch: Partial<KitchenSettings>, log?: boolean): void;
   saveProduct(p: Product): void;
   deleteProduct(id: string): void;
@@ -87,6 +91,7 @@ const initial = {
   staff: [] as Staff[],
   activeStaffId: null as string | null,
   workspace: 'kitchen' as Department,
+  workspaceChosen: false,
   labels: [] as LabelRecord[],
   usage: {} as Record<string, number>,
   audit: [] as AuditEntry[],
@@ -111,6 +116,7 @@ export const useApp = create<AppState>()(
           staff: DEMO_STAFF,
           activeStaffId: null,
           workspace: 'kitchen',
+          workspaceChosen: false,
           labels: c.demo ? demoHistory(products, DEMO_STAFF, settings) : [],
           usage: c.demo ? DEMO_USAGE : {},
           audit: [],
@@ -131,6 +137,10 @@ export const useApp = create<AppState>()(
         // Logged out, it only changes the look of the login screens.
         const who = get().staff.find((s) => s.id === get().activeStaffId);
         if (!who || canUseWorkspace(who.role, ws)) set({ workspace: ws });
+      },
+
+      chooseWorkspace(ws) {
+        set({ workspace: ws, workspaceChosen: true });
       },
 
       updateSettings(patch, log = false) {

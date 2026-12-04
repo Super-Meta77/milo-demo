@@ -106,10 +106,11 @@ img {
 }
 
 /* ---------- Workspace themes ----------
-   The phone screen carries data-ws. Kitchen is light sage, Bar is dark warm
-   charcoal with copper. The desktop stage and presenter panel keep :root. */
+   The phone screen carries data-ws. Kitchen and Bar share one bright, soft
+   look; the Bar only swaps the green accent for copper. The desktop stage
+   and presenter panel keep :root. */
 
-[data-ws='kitchen'] {
+[data-ws] {
   --bg: #f3f6f0;
   --bg-2: #fafbf8;
   --surface: #ffffff;
@@ -144,54 +145,36 @@ img {
 }
 
 [data-ws='bar'] {
-  --bg: #14110e;
-  --bg-2: #1a1612;
-  --surface: #221d18;
-  --surface-2: #2a231d;
-  --surface-3: #362d25;
-  --line: rgba(255, 236, 214, 0.08);
-  --line-2: rgba(255, 236, 214, 0.15);
-  --text: #f8f0e6;
-  --text-2: #cbbba8;
-  --text-3: #8f7f6e;
-  --green: #e9a65a;
-  --green-2: #f6c58c;
-  --green-deep: #b9762f;
+  --green: #b0652a;
+  --green-2: #8c4d1c;
+  --green-deep: #7a4216;
   --green-ink: #2a1705;
-  --green-glow: rgba(233, 166, 90, 0.36);
-  --primary-a: #f8ca8a;
-  --primary-b: #e0954a;
-  --orange: #ff8a55;
-  --orange-2: #ffb28e;
-  --red: #ff6b5e;
-  --amber: #ffc247;
-  --yellow: #f5d142;
-  --blue: #7cc8f0;
-  color-scheme: dark;
-  color: var(--text);
+  --green-glow: rgba(176, 101, 42, 0.3);
+  --primary-a: #f5cf9f;
+  --primary-b: #e9a964;
 }
 
 /* Light theme touch-ups where a dark-first rule doesn't carry over. */
-[data-ws='kitchen'] .seg {
+[data-ws] .seg {
   background: var(--surface-3);
 }
 
-[data-ws='kitchen'] .seg button.active {
+[data-ws] .seg button.active {
   background: var(--surface);
 }
 
-[data-ws='kitchen'] .tab-mic .mic,
-[data-ws='kitchen'] .mic-btn {
+[data-ws] .tab-mic .mic,
+[data-ws] .mic-btn {
   color: var(--green-ink);
 }
 
-[data-ws='kitchen'] .toast {
+[data-ws] .toast {
   color: #f4f7f5;
   background: rgba(23, 32, 26, 0.94);
   border-color: transparent;
 }
 
-[data-ws='kitchen'] .emblem {
+[data-ws] .emblem {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
@@ -713,8 +696,9 @@ img {
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
 }
 
+/* Status colours mean the same in Kitchen and Bar: green is fine. */
 .pstat.ok {
-  color: var(--green);
+  color: var(--risk-green);
 }
 
 .pstat.warn {
@@ -834,8 +818,8 @@ img {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   padding: 0 18px;
 }
 
@@ -857,34 +841,38 @@ img {
 .tile {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 9px;
-  min-height: 124px;
-  padding: 12px 11px 11px;
-  border-radius: 20px;
+  align-items: center;
+  gap: 10px;
+  min-height: 66px;
+  padding: 10px 12px 10px 10px;
+  border-radius: 16px;
   text-align: left;
-  background:
-    radial-gradient(90px 70px at 0% 0%, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--surface-2), var(--surface));
+  background: var(--surface);
   border: 1px solid var(--line);
   overflow: hidden;
 }
 
 .tile-emoji {
-  width: 46px;
-  height: 46px;
-  border-radius: 15px;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
   display: grid;
   place-items: center;
-  font-size: 27px;
+  font-size: 19px;
   line-height: 1;
-  background: color-mix(in srgb, var(--c) 15%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent);
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+}
+
+.tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 .tile-name {
-  font-size: 14px;
+  font-size: 15.5px;
   line-height: 1.2;
   font-weight: 720;
   letter-spacing: -0.01em;
@@ -895,11 +883,10 @@ img {
 }
 
 .tile-meta {
-  margin-top: auto;
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 650;
   color: var(--text-3);
 }
@@ -947,18 +934,13 @@ img {
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, var(--primary-a), var(--primary-b));
+  background: var(--primary-b);
   color: var(--green-ink);
-  box-shadow:
-    0 14px 30px -12px var(--green-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.08);
 }
 
 .btn-orange {
-  background: linear-gradient(180deg, #ffbb7d, #f2954a);
+  background: #f2a15c;
   color: #2a1404;
-  box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--orange) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .btn-secondary {
@@ -2415,9 +2397,9 @@ button.row:active {
   bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
-  padding: 8px 8px calc(var(--sab) + 6px);
+  padding: 8px 18px calc(var(--sab) + 6px);
   background: color-mix(in srgb, var(--bg) 84%, transparent);
   backdrop-filter: blur(22px) saturate(1.4);
   -webkit-backdrop-filter: blur(22px) saturate(1.4);
@@ -2464,16 +2446,6 @@ button.row:active {
   border: 2px solid var(--bg);
 }
 
-.tab.active .ic::after {
-  content: '';
-  position: absolute;
-  bottom: -32px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--green);
-}
-
 .tab-mic {
   display: flex;
   flex-direction: column;
@@ -2492,9 +2464,8 @@ button.row:active {
   display: grid;
   place-items: center;
   color: var(--green-ink);
-  background: linear-gradient(180deg, var(--primary-a), var(--primary-b));
+  background: var(--primary-b);
   border: 5px solid var(--bg);
-  box-shadow: 0 12px 30px -8px var(--green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .tab-mic:active .mic {
@@ -2505,7 +2476,8 @@ button.row:active {
 
 .toast {
   position: absolute;
-  top: calc(var(--sat) + 8px);
+  /* Just under the top bar, so where you are stays readable. */
+  top: calc(var(--sat) + 64px);
   left: 50%;
   z-index: 150;
   display: flex;
@@ -2523,7 +2495,7 @@ button.row:active {
 }
 
 .toast.ok svg {
-  color: var(--green);
+  color: var(--risk-green);
 }
 
 .toast.warn svg {
@@ -2816,8 +2788,8 @@ button.row:active {
   display: grid;
   place-items: center;
   color: var(--green-ink);
-  background: linear-gradient(180deg, var(--primary-a), var(--primary-b));
-  box-shadow: 0 26px 70px -14px var(--green-glow), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+  background: var(--primary-b);
+  box-shadow: 0 18px 40px -18px var(--green-glow);
   touch-action: none;
 }
 
@@ -3119,52 +3091,48 @@ button.ws-badge:active {
 
 .cat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  padding: 0 18px;
+  padding: 14px 18px 0;
 }
 
 .cat-tile {
   position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  min-height: 108px;
-  padding: 12px 11px 11px;
-  border-radius: 20px;
+  align-items: center;
+  gap: 11px;
+  min-height: 74px;
+  padding: 12px 12px 12px 12px;
+  border-radius: 18px;
   text-align: left;
-  background:
-    radial-gradient(100px 80px at 0% 0%, color-mix(in srgb, var(--c) 24%, transparent), transparent 72%),
-    linear-gradient(180deg, var(--surface-2), var(--surface));
+  background: var(--surface);
   border: 1px solid var(--line);
   overflow: hidden;
 }
 
 .cat-e {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 11px;
   display: grid;
   place-items: center;
-  font-size: 26px;
+  font-size: 21px;
   line-height: 1;
-  background: color-mix(in srgb, var(--c) 16%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 24%, transparent);
+  background: color-mix(in srgb, var(--c) 13%, transparent);
 }
 
 .cat-n {
-  margin-top: auto;
-  font-size: 13.5px;
+  flex: 1;
+  min-width: 0;
+  font-size: 16.5px;
   line-height: 1.2;
-  font-weight: 750;
-  letter-spacing: -0.01em;
+  font-weight: 760;
+  letter-spacing: -0.015em;
 }
 
 .cat-c {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+  flex: none;
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
@@ -3749,13 +3717,14 @@ button.ws-badge:active {
   box-shadow: 0 18px 36px -22px rgba(60, 120, 40, 0.6);
 }
 
+/* Same bright look as the Kitchen card, in copper. */
 .ws-card.bar {
-  color: #f8f0e6;
+  color: #2a1d12;
   background:
-    radial-gradient(200px 160px at 100% 0%, rgba(233, 166, 90, 0.28), transparent 70%),
-    linear-gradient(150deg, #2e2219 0%, #120e0b 100%);
-  border: 1px solid rgba(233, 166, 90, 0.32);
-  box-shadow: 0 18px 36px -22px rgba(233, 166, 90, 0.55);
+    radial-gradient(200px 160px at 100% 0%, rgba(255, 255, 255, 0.7), transparent 70%),
+    linear-gradient(150deg, #fbf1e4 0%, #f2d6b3 100%);
+  border: 1px solid rgba(90, 55, 20, 0.12);
+  box-shadow: 0 18px 36px -22px rgba(176, 101, 42, 0.55);
 }
 
 .ws-art {
@@ -3810,8 +3779,8 @@ button.ws-badge:active {
 }
 
 .ws-card.bar .ws-card-ic {
-  color: #2a1705;
-  background: #e9a65a;
+  color: #fff;
+  background: #b0652a;
 }
 
 .ws-card-t {
@@ -3859,7 +3828,7 @@ button.ws-badge:active {
 }
 
 .ws-card.bar .ws-faces .avatar {
-  box-shadow: 0 0 0 2px #241b14;
+  box-shadow: 0 0 0 2px #f6e2c9;
 }
 
 .staff-btn {
@@ -5019,4 +4988,384 @@ button.ws-badge:active {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ============================================================
+   Simple layout: one top bar, Home · Voice · History below,
+   Settings behind the gear.
+   ============================================================ */
+
+/* ---------- Top bar ---------- */
+
+.appbar {
+  position: relative;
+  z-index: 35;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--sat) + 8px) 14px 8px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The bar already clears the status bar. */
+.appbar + div > .screen {
+  padding-top: 2px;
+}
+
+.emblem.sm {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.appbar-t {
+  flex: 1;
+  min-width: 0;
+  margin-left: 2px;
+}
+
+.appbar-t .k {
+  font-size: 15.5px;
+  font-weight: 780;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appbar-t .d {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.appbar-t .d svg {
+  flex: none;
+  color: var(--green);
+}
+
+.appbar-t .sep {
+  opacity: 0.6;
+}
+
+.appbar-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transition: transform 0.12s, background 0.2s;
+}
+
+.appbar-btn:active {
+  transform: scale(0.94);
+}
+
+.appbar-btn.on {
+  color: var(--green-2);
+  border-color: color-mix(in srgb, var(--green) 45%, transparent);
+  background: color-mix(in srgb, var(--green) 9%, var(--surface));
+}
+
+.appbar-btn.wa {
+  color: #fff;
+  background: #25d366;
+  border-color: transparent;
+}
+
+.appbar-btn.printer .dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--text-3);
+}
+
+.appbar-btn.printer.ok .dot {
+  background: var(--risk-green);
+}
+
+.appbar-btn.printer.warn .dot {
+  background: var(--risk-orange);
+}
+
+.appbar-btn.printer.bad .dot {
+  background: var(--risk-red);
+}
+
+.appbar-btn.printer.busy .dot {
+  animation: pulse 1s ease-in-out infinite;
+}
+
+/* ---------- Home ---------- */
+
+.search-row {
+  margin-top: 12px;
+}
+
+/* Managers' Add category: the last tile, dashed. */
+.cat-tile.add {
+  color: var(--text-2);
+  background: transparent;
+  border: 1.5px dashed var(--line-2);
+}
+
+.cat-tile.add .cat-e {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.cat-tile.add .cat-n {
+  font-size: 15px;
+}
+
+/* ---------- Print sheet: More options ---------- */
+
+.more-box {
+  margin-top: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.more-box.open {
+  border-color: color-mix(in srgb, var(--green) 35%, transparent);
+}
+
+.more-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--text-2);
+}
+
+.more-toggle .t {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--text);
+}
+
+.more-toggle .s {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.more-body {
+  overflow: hidden;
+  padding: 0 12px;
+}
+
+.more-body > :last-child {
+  margin-bottom: 12px;
+}
+
+.more-body .allergen-chips {
+  margin-top: 2px;
+}
+
+/* ---------- Settings ---------- */
+
+.me-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 18px 0;
+  padding: 12px 12px 12px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.me-card .n {
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 760;
+}
+
+.me-card .r {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-3);
+}
+
+.toast.busy svg {
+  color: var(--green);
+}
+
+.tab.active .ic {
+  color: var(--green);
+}
+
+/* A label that needs a hand: the whole message shows, over two lines if need be. */
+.toast.warn {
+  width: calc(100% - 40px);
+  border-radius: 18px;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.toast.warn .toast-t {
+  white-space: normal;
+}
+
+/* ---------- Top bar: Kitchen or Bar menu ---------- */
+
+.appbar.open {
+  z-index: 60;
+}
+
+.appbar-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 -4px -6px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.appbar-who:active,
+.appbar.open .appbar-who {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.appbar-who .appbar-t {
+  flex: 0 1 auto;
+}
+
+.appbar-t .k,
+.appbar-t .d {
+  display: block;
+}
+
+.appbar-t .d {
+  display: flex;
+}
+
+.appbar-caret {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.2s;
+}
+
+.appbar.open .appbar-caret {
+  transform: rotate(180deg);
+}
+
+/* Under the bar: taps outside close the menu. The app clips it to the phone. */
+.ws-scrim {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: 0;
+  height: max(100vh, 1000px);
+  z-index: 0;
+  background: var(--backdrop);
+}
+
+.ws-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 12px;
+  z-index: 1;
+  width: 230px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 40px var(--shadow-sheet);
+  transform-origin: 30px 0;
+}
+
+.ws-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 52px;
+  padding: 0 12px 0 8px;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 740;
+  text-align: left;
+  color: var(--text);
+}
+
+.ws-item:active:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.ws-item.on {
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+}
+
+.ws-item:disabled {
+  cursor: default;
+  color: var(--text-3);
+}
+
+.ws-item:disabled .ws-item-ic {
+  opacity: 0.5;
+}
+
+.ws-item-ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.ws-item.kitchen .ws-item-ic {
+  background: #4a9837;
+}
+
+.ws-item.bar .ws-item-ic {
+  background: #b0652a;
+}
+
+.ws-item-t {
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-item-check {
+  color: var(--green);
+}
+
+.ws-menu-note {
+  padding: 6px 10px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
 }

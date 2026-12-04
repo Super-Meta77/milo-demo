@@ -1,57 +1,17 @@
-import { Check, Lock, Plus, X } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { useState, type CSSProperties } from 'react';
 import { initialsFor, STAFF_COLORS } from '../../data/demo';
 import { isDryStore } from '../../data/categories';
 import { EMOJIS } from '../../data/emojis';
-import { isManager, managerForPin } from '../../domain/access';
 import { ALLERGEN_EMOJI, ALLERGENS, allergenName } from '../../domain/allergens';
 import { productName } from '../../domain/labels';
 import { convertShelfLife, DURATION_UNITS, STORAGE_ORDER, UNIT_MAX, type KeptIn } from '../../domain/shelfLife';
 import type { AllergenId, AllergenState, CategoryId, DateKind, OpenedKeep, Product, Role, ShelfLife, Staff, StorageKind } from '../../domain/types';
-import { activeStaff, useApp } from '../../state/appStore';
+import { useApp } from '../../state/appStore';
 import { useUi } from '../../state/uiStore';
 import { PhotoField, StorageIcon } from '../components/bits';
-import { PinPad } from '../components/PinPad';
 import { Avatar, CloseButton, Segmented, Sheet, Stepper, Switch, Thumb } from '../components/primitives';
 import { useCategory, useSticky, useT, useWorkspace, useWsCategories } from '../hooks';
-import { Manage } from './Manage';
-
-export function Kitchen() {
-  const unlocked = useUi((s) => s.managerUnlocked);
-  const me = useApp(activeStaff);
-  // A manager is already signed in with their own PIN.
-  return unlocked || isManager(me) ? <Manage /> : <ManagerLock />;
-}
-
-/* ---------- Manager lock ---------- */
-
-function ManagerLock() {
-  const { t } = useT();
-  const staff = useApp((s) => s.staff);
-  const demoPin = staff.find((s) => s.role === 'manager')?.pin ?? '';
-  const enter = (pin: string) => {
-    if (!managerForPin(staff, pin)) return false;
-    useUi.getState().set({ managerUnlocked: true });
-    return true;
-  };
-  return (
-    <div className="screen">
-      <div className="page-head">
-        <h1 className="h1">{t('kitchen.title')}</h1>
-      </div>
-      <div className="pin">
-        <span className="lock">
-          <Lock size={28} />
-        </span>
-        <h2 className="h2" style={{ marginTop: 16 }}>
-          {t('kitchen.locked')}
-        </h2>
-        <p>{t('kitchen.enterPin')}</p>
-        <PinPad onEnter={enter} hint={t('kitchen.demoPin', { pin: demoPin })} wrongText={t('kitchen.wrongPin')} />
-      </div>
-    </div>
-  );
-}
 
 /* ---------- Product editor ---------- */
 
